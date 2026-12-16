@@ -596,6 +596,17 @@ async function copiarTextoPedido() {
 function abrirWhatsAppDireto() {
     if (!textoPedidoGerado) { alert("⚠️ Calcule e gere o pedido primeiro!"); return; }
     window.open(`https://wa.me/${NUMERO_WHATSAPP}?text=${encodeURIComponent(textoPedidoGerado)}`, '_blank', 'noopener,noreferrer');
+
+    // A contribuição é escolhida novamente a cada novo pedido.
+    document.querySelectorAll('input[name="caixinhaNatal"]').forEach(radio => {
+        radio.checked = false;
+    });
+    document.getElementById('valorCaixinha').value = '';
+    document.getElementById('valorCaixinha').style.display = 'none';
+    document.getElementById('labelSimNatal').classList.remove('selecionado-sim');
+    document.getElementById('labelNaoNatal').classList.remove('selecionado-nao');
+    document.getElementById('avisoEscolhaNatal').style.display = 'none';
+    document.getElementById('caixinhaNatalBloco').classList.remove('erro-preenchimento');
 }
 
 function verificarNavegadorApp() {
