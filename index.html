@@ -3,6 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
     <title>MTZ Express | Entregas — Juiz de Fora-MG</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
@@ -644,7 +647,14 @@ function buscarValorPorKm(kmArredondado) {
     const valoresFixos = {
         1: 10, 2: 13, 3: 15, 4: 17, 5: 19, 6: 24, 7: 27, 8: 33, 9: 35, 10: 40
     };
-    return valoresFixos[kmArredondado] || (40 + (kmArredondado - 10) * 3);
+    const kmCobrado = Math.max(1, Math.ceil(Number(kmArredondado)));
+    if (!Number.isFinite(kmCobrado)) {
+        throw new Error('Quilometragem inválida para calcular o preço.');
+    }
+    if (Object.prototype.hasOwnProperty.call(valoresFixos, kmCobrado)) {
+        return valoresFixos[kmCobrado];
+    }
+    return 40 + (kmCobrado - 10) * 3;
 }
 
 function iniciarGoogle() {
