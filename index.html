@@ -453,6 +453,27 @@ const NUMERO_WHATSAPP = "5532999953215";
 let googleCarregado = false;
 let servicoDistancia = null;
 let dadosPedidoAtual = null;
+
+// Invalida o cálculo anterior sempre que o cliente altera dados que afetam o pedido.
+// Assim, nenhum celular consegue gerar um pedido usando distância ou opções antigas.
+function invalidarCalculoPedido() {
+    if (!dadosPedidoAtual) return;
+    dadosPedidoAtual = null;
+    document.getElementById('resumoPedido').classList.add('escondido');
+    document.getElementById('caixaCopia').classList.add('escondido');
+}
+
+document.addEventListener('input', (evento) => {
+    if (['endLoja', 'endDest', 'retorno', 'valorCaixinha'].includes(evento.target.id)) {
+        invalidarCalculoPedido();
+    }
+});
+
+document.addEventListener('change', (evento) => {
+    if (evento.target.matches('input[name="retorno"], input[name="caixinhaNatal"]')) {
+        invalidarCalculoPedido();
+    }
+});
 let textoPedidoGerado = "";
 let filtroAtivo = 'todos';
 let todosPedidosCarregados = {};
