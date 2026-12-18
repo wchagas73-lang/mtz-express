@@ -1005,15 +1005,15 @@ async function calcular() {
     }
     if (!endLoja) {
         alert("⚠️ Preencha o endereço completo da origem.");
-        return;
+        return false;
     }
     
-    if (!validarCaixinha()) return;
+    if (!validarCaixinha()) return false;
     
     const quemPaga = document.querySelector('input[name="quemPaga"]:checked');
     if (!quemPaga) {
         alert("⚠️ Selecione quem vai pagar a entrega!");
-        return;
+        return false;
     }
     
     const retornoEl = document.querySelector('input[name="retorno"]:checked');
@@ -1114,12 +1114,22 @@ async function calcular() {
 async function gerarPedido() {
     const botaoGerar = document.getElementById('btnGerarPedido');
     if (botaoGerar.disabled) return;
+    if (!verificarNavegadorApp()) return;
+    const janelaWhatsAppPedido = window.open('about:blank', '_blank');
     botaoGerar.disabled = true;
     const textoOriginalBotao = botaoGerar.textContent;
     botaoGerar.textContent = '⏳ CALCULANDO E GERANDO...';
     try {
         const calculoConcluido = await calcular();
-        if (!calculoConcluido || !dadosPedidoAtual) return;
+        if (!calculoConcluido || !dadosPedidoAtual) {
+            if (janelaWhatsAppPedido && !janelaWhatsAppPedido.closed) janelaWhatsAppPedido.close();
+            return;
+        }
+    } catch (erro) {
+        if (janelaWhatsAppPedido && !janelaWhatsAppPedido.closed) janelaWhatsAppPedido.close();
+        console.error(erro);
+        alert('Não foi possível gerar o pedido. Tente novamente.');
+        return;
     } finally {
         botaoGerar.disabled = false;
         botaoGerar.textContent = textoOriginalBotao;
@@ -1137,14 +1147,10 @@ async function gerarPedido() {
     }
     
     if (!dadosPedidoAtual) {
-        alert("⚠️ Clique primeiro em 'CALCULAR VALOR TOTAL'!");
+        alert("⚠️ Não foi possível calcular o valor da entrega. Confira os endereços e tente novamente.");
         return;
     }
 
-    // Reserva a janela do WhatsApp ainda dentro do clique do cliente.
-    // Isso evita o bloqueio de pop-ups em navegadores Android e iOS.
-    const janelaWhatsAppPedido = window.open('about:blank', '_blank');
-    
     const retorno = document.querySelector('input[name="retorno"]:checked').value;
     const quemPaga = document.querySelector('input[name="quemPaga"]:checked').value;
     const caixinhaNatal = document.querySelector('input[name="caixinhaNatal"]:checked').value;
