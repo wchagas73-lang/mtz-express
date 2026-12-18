@@ -332,6 +332,7 @@
                 <div id="areaCalculando" class="carregando escondido">🔄 Calculando distância total com Google Maps...</div>
 
                 <div class="linha-botoes">
+                    <button class="btn btn-principal" id="btnCalcularValor" onclick="calcular()">🧮 CALCULAR VALOR TOTAL</button>
                     <button class="btn btn-secundario" id="btnGerarPedido" onclick="gerarPedido()">✅ GERAR PEDIDO</button>
                 </div>
 
@@ -826,21 +827,10 @@ function abrirWhatsAppDireto(janelaPreaberta = null) {
         alert("⚠️ Calcule e gere o pedido primeiro!"); 
         return; 
     }
-    const urlWhatsApp = 'https://api.whatsapp.com/send?phone=' + NUMERO_WHATSAPP + '&text=' + encodeURIComponent(textoPedidoGerado);
-    let janelaWhatsApp = janelaPreaberta;
-    if (janelaWhatsApp && !janelaWhatsApp.closed) {
-        try {
-            janelaWhatsApp.location.replace(urlWhatsApp);
-            janelaWhatsApp.focus();
-        } catch (erro) {
-            window.location.href = urlWhatsApp;
-        }
-    } else {
-        janelaWhatsApp = window.open(urlWhatsApp, '_blank');
-        if (!janelaWhatsApp) {
-            window.location.href = urlWhatsApp;
-        }
-    }
+    const urlWhatsApp = 'https://wa.me/' + NUMERO_WHATSAPP + '?text=' + encodeURIComponent(textoPedidoGerado);
+    // Navega diretamente a partir do toque do usuário, evitando aba about:blank
+    // que pode permanecer branca ou ser bloqueada no navegador do celular.
+    window.location.href = urlWhatsApp;
 
     // A contribuição é escolhida novamente a cada novo pedido.
     document.querySelectorAll('input[name="caixinhaNatal"]').forEach(radio => {
@@ -1111,30 +1101,12 @@ async function calcular() {
     document.getElementById('areaCalculando').classList.add('escondido');
 }
 
-async function gerarPedido() {
-    const botaoGerar = document.getElementById('btnGerarPedido');
-    if (botaoGerar.disabled) return;
+function gerarPedido() {
     if (!verificarNavegadorApp()) return;
-    const janelaWhatsAppPedido = window.open('about:blank', '_blank');
-    botaoGerar.disabled = true;
-    const textoOriginalBotao = botaoGerar.textContent;
-    botaoGerar.textContent = '⏳ CALCULANDO E GERANDO...';
-    try {
-        const calculoConcluido = await calcular();
-        if (!calculoConcluido || !dadosPedidoAtual) {
-            if (janelaWhatsAppPedido && !janelaWhatsAppPedido.closed) janelaWhatsAppPedido.close();
-            return;
-        }
-    } catch (erro) {
-        if (janelaWhatsAppPedido && !janelaWhatsAppPedido.closed) janelaWhatsAppPedido.close();
-        console.error(erro);
-        alert('Não foi possível gerar o pedido. Tente novamente.');
+    if (!dadosPedidoAtual) {
+        alert("⚠️ Primeiro clique em CALCULAR VALOR TOTAL para visualizar o resumo.");
         return;
-    } finally {
-        botaoGerar.disabled = false;
-        botaoGerar.textContent = textoOriginalBotao;
     }
-    
     const nomeLoja = document.getElementById('nomeLoja').value.trim();
     const endLoja = document.getElementById('endLoja').value.trim();
     const nomeDest = document.getElementById('nomeDest').value.trim();
@@ -1188,7 +1160,7 @@ async function gerarPedido() {
         .then(() => console.log('✅ Pedido salvo:', idPedido))
         .catch(e => console.error('❌ Erro ao salvar:', e));
     
-    abrirWhatsAppDireto(janelaWhatsAppPedido);
+    // O cliente revisa o resumo e escolhe quando abrir o WhatsApp.
 }
 
 function refazerPedido() {
