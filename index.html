@@ -71,7 +71,7 @@
         }
         @keyframes piscar-erro {
             0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.4); }
-            50% { box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); }
+            70% { box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); }
             100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.4); }
         }
         .caixinha-natal p.titulo-caixinha {
@@ -115,7 +115,7 @@
         }
 
         .carregando {color: var(--dourado); font-weight: 600; animation: piscar 1s infinite;}
-        @keyframes piscar {50% {opacity: 0.5;}}
+        @keyframes piscar {70% {opacity: 0.5;}}
 
         .linha-botoes {display: flex; gap: 12px; margin: 30px 0 10px; flex-wrap: wrap;}
         .btn {flex: 1; min-width: 120px; padding: 16px; border: none; border-radius: 18px; font-weight: 700; font-size: 17px; cursor: pointer; transition: all 0.3s;}
@@ -300,7 +300,7 @@
                         💲 VALOR BASE: <span id="valorTotalEntregas">--</span>
                     </div>
                     
-                    <p id="linhaRetorno" class="escondido">✅ Retorno (50% do valor base): <span id="valRetorno">--</span></p>
+                    <p id="linhaRetorno" class="escondido">✅ Retorno (70% do valor base): <span id="valRetorno">--</span></p>
                     <p id="linhaCaixinha" class="escondido">🎁 Caixinha de Natal: <span id="valCaixinhaRes">--</span></p>
                     
                     <hr>
@@ -620,7 +620,11 @@ async function copiarTextoPedido() {
 
 function abrirWhatsAppDireto() {
     if (!textoPedidoGerado) { alert("⚠️ Calcule e gere o pedido primeiro!"); return; }
-    window.open(`https://wa.me/${NUMERO_WHATSAPP}?text=${encodeURIComponent(textoPedidoGerado)}`, '_blank', 'noopener,noreferrer');
+    const urlWhatsApp = 'https://wa.me/' + NUMERO_WHATSAPP + '?text=' + encodeURIComponent(textoPedidoGerado);
+    const janelaWhatsApp = window.open(urlWhatsApp, '_blank');
+    if (!janelaWhatsApp) {
+        window.location.href = urlWhatsApp;
+    }
 
     // A contribuição é escolhida novamente a cada novo pedido.
     document.querySelectorAll('input[name="caixinhaNatal"]').forEach(radio => {
@@ -918,9 +922,7 @@ function gerarPedido() {
         .then(() => console.log('✅ Pedido salvo:', idPedido))
         .catch(e => console.error('❌ Erro ao salvar:', e));
     
-    setTimeout(() => {
-        abrirWhatsAppDireto();
-    }, 300);
+    abrirWhatsAppDireto();
 }
 
 function refazerPedido() {
