@@ -620,7 +620,7 @@ function normalizarEnderecoParaBusca(endereco) {
     return String(endereco || '')
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .toLocaleLowerCase('pt-BR')
-        .replace(/\bnumero\b|\bn[º°.]?\b/gi, ' ')
+        .replace(/\bn(?:[º°.]|umero)?\s*/gi, ' ')
         .replace(/[;,]+/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
@@ -700,7 +700,7 @@ function montarPedidoCompleto(pedido) {
 
 💳 PAGAMENTO
 🚨 ${pagamentoDetalhes}
-${pedido.quemPaga === 'lojista' ? '' : '▫️ Chave Pix: (32) 9 9995-3215 — Wellington Chagas Aleixo\n▫️ Recebedor: Wellington Chagas Aleixo\n▫️ Comprovante: enviar pelo WhatsApp do entregador.'}
+${pedido.quemPaga === 'lojista' ? '' : ['▫️ Chave Pix: (32) 9 9995-3215 — Wellington Chagas Aleixo', '▫️ Recebedor: Wellington Chagas Aleixo', '▫️ Comprovante: enviar pelo WhatsApp do entregador.'].join(String.fromCharCode(10))}
 ═══════════════════════════════════════`;
 }
 
@@ -806,8 +806,8 @@ function geocodificarEndereco(endereco, identificacao) {
     return new Promise((resolve, reject) => {
         const geocoder = new google.maps.Geocoder();
         const enderecoOriginal = limparParaMapa(endereco);
-        const consulta = \`\${enderecoOriginal}, Juiz de Fora - MG, Brasil\`;
-        const consultaNormalizada = \`\${normalizarEnderecoParaBusca(enderecoOriginal)}, Juiz de Fora - MG, Brasil\`;
+        const consulta = enderecoOriginal + ', Juiz de Fora - MG, Brasil';
+        const consultaNormalizada = normalizarEnderecoParaBusca(enderecoOriginal) + ', Juiz de Fora - MG, Brasil';
 
         const consultar = (texto, segundaTentativa = false) => {
             geocoder.geocode({ address: texto, componentRestrictions: { country: 'BR' } }, (resultados, status) => {
@@ -816,10 +816,9 @@ function geocodificarEndereco(endereco, identificacao) {
                     return;
                 }
                 if (status !== 'OK' || !resultados || !resultados.length) {
-                    reject(new Error(\`Não foi possível localizar o endereço de \${identificacao}. Confira o nome da rua, número e bairro e informe o endereço completo.\`));
+                    reject(new Error('Não foi possível localizar o endereço de ' + identificacao + '. Confira o nome da rua, número e bairro e informe o endereço completo.'));
                     return;
                 }
-
                 const resultado = resultados.find(item =>
                     item.types.includes('street_address') || item.types.includes('premise') ||
                     item.types.includes('subpremise')
@@ -827,17 +826,15 @@ function geocodificarEndereco(endereco, identificacao) {
                 const componentes = resultado.address_components || [];
                 const temRua = componentes.some(item => item.types.includes('route'));
                 const cidade = componentes.find(item =>
-                    item.types.includes('locality') ||
-                    item.types.includes('administrative_area_level_2')
+                    item.types.includes('locality') || item.types.includes('administrative_area_level_2')
                 );
                 const cidadeCorreta = cidade && normalizarEnderecoParaBusca(cidade.long_name) === 'juiz de fora';
                 const temNumero = componentes.some(item => item.types.includes('street_number'));
                 const estadoCorreto = componentes.some(item =>
                     item.types.includes('administrative_area_level_1') && item.short_name === 'MG'
                 );
-
                 if (!temRua || !temNumero || !cidadeCorreta || !estadoCorreto || resultado.partial_match) {
-                    reject(new Error(\`O Google Maps não conseguiu confirmar a rua, o número e a localidade de Juiz de Fora no endereço de \${identificacao}. Confira o endereço completo e tente novamente.\`));
+                    reject(new Error('O Google Maps não conseguiu confirmar a rua, o número e a localidade de Juiz de Fora no endereço de ' + identificacao + '. Confira o endereço completo e tente novamente.'));
                     return;
                 }
                 resolve({
