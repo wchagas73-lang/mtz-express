@@ -1115,6 +1115,7 @@ function gerarPedido() {
         alert("⚠️ Aguarde o cálculo automático do valor da corrida aparecer no resumo.");
         return;
     }
+    if (!validarCaixinha()) return;
     const nomeLoja = document.getElementById('nomeLoja').value.trim();
     const endLoja = document.getElementById('endLoja').value.trim();
     const nomeDest = document.getElementById('nomeDest').value.trim();
