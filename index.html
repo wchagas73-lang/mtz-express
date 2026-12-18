@@ -282,10 +282,10 @@
                     <p><strong>✅ Retorno para a Origem?</strong></p>
                     <div class="opcoes-linha">
                         <label class="opcao-radio selecionado" id="retornoNao">
-                            <input type="radio" name="retorno" value="nao" checked onclick="calcular()"> Não
+                            <input type="radio" name="retorno" value="nao" checked> Não
                         </label>
                         <label class="opcao-radio" id="retornoSim">
-                            <input type="radio" name="retorno" value="sim" onclick="calcular()"> Sim
+                            <input type="radio" name="retorno" value="sim"> Sim
                         </label>
                     </div>
                 </div>
@@ -332,8 +332,7 @@
                 <div id="areaCalculando" class="carregando escondido">🔄 Calculando distância total com Google Maps...</div>
 
                 <div class="linha-botoes">
-                    <button class="btn btn-principal" onclick="calcular()">🧮 CALCULAR VALOR TOTAL</button>
-                    <button class="btn btn-secundario" id="btnGerarPedido" onclick="gerarPedido()">✅ GERAR PEDIDO</button>
+                    <button class="btn btn-secundario" id="btnGerarPedido" onclick="gerarPedido()">✅ CALCULAR VALOR E GERAR PEDIDO</button>
                 </div>
 
                 <button class="btn btn-perigo" style="width:100%; margin-top:10px;" onclick="refazerPedido()">🔄 LIMPAR / NOVO PEDIDO</button>
@@ -973,10 +972,26 @@ function mostrarAba(nomeAba) {
 
 // ✅ CALCULAR — MOSTRA RESUMO COMPLETO
 async function calcular() {
-    if (!verificarNavegadorApp()) return;
+    if (!verificarNavegadorApp()) return false;
+    dadosPedidoAtual = null;
     if (!googleCarregado) {
-        alert("⏳ Aguarde um instante e clique novamente!");
-        return;
+        document.getElementById('areaCalculando').classList.remove('escondido');
+        document.getElementById('areaCalculando').textContent = '🔄 Conectando ao serviço de cálculo...';
+        const googlePronto = await new Promise(resolve => {
+            const inicioEspera = Date.now();
+            const verificar = () => {
+                if (googleCarregado && servicoDistancia) return resolve(true);
+                if (Date.now() - inicioEspera >= 20000) return resolve(false);
+                setTimeout(verificar, 200);
+            };
+            verificar();
+        });
+        if (!googlePronto) {
+            document.getElementById('areaCalculando').classList.add('escondido');
+            alert('Não foi possível conectar ao serviço de cálculo. Verifique sua internet e tente novamente.');
+            return false;
+        }
+        document.getElementById('areaCalculando').textContent = '🔄 Calculando distância total com Google Maps...';
     }
     
     const endLoja = document.getElementById('endLoja').value.trim();
@@ -986,7 +1001,7 @@ async function calcular() {
 
     if (!nomeDest || !endDest || !contatoDest) {
         alert("⚠️ Para continuar, informe o nome completo, o endereço completo e o telefone do destinatário.");
-        return;
+        return false;
     }
     if (!endLoja) {
         alert("⚠️ Preencha o endereço completo da origem.");
@@ -1081,20 +1096,34 @@ async function calcular() {
             document.getElementById('valTotal').textContent = `R$ ${valorFinal.toFixed(2).replace('.', ',')}`;
             document.getElementById('resumoPedido').classList.remove('escondido');
             document.getElementById('resumoPedido').scrollIntoView({ behavior: 'smooth' });
+            return true;
             
         } else {
             alert("⚠️ Não foi possível calcular a distância. Verifique os endereços.");
+            return false;
         }
     } catch (erro) {
         console.error(erro);
         alert("❌ Erro ao calcular distância. Tente novamente.");
+        return false;
     }
     
     document.getElementById('areaCalculando').classList.add('escondido');
 }
 
-function gerarPedido() {
-    if (!validarCaixinha()) return;
+async function gerarPedido() {
+    const botaoGerar = document.getElementById('btnGerarPedido');
+    if (botaoGerar.disabled) return;
+    botaoGerar.disabled = true;
+    const textoOriginalBotao = botaoGerar.textContent;
+    botaoGerar.textContent = '⏳ CALCULANDO E GERANDO...';
+    try {
+        const calculoConcluido = await calcular();
+        if (!calculoConcluido || !dadosPedidoAtual) return;
+    } finally {
+        botaoGerar.disabled = false;
+        botaoGerar.textContent = textoOriginalBotao;
+    }
     
     const nomeLoja = document.getElementById('nomeLoja').value.trim();
     const endLoja = document.getElementById('endLoja').value.trim();
