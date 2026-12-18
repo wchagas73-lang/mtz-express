@@ -490,9 +490,9 @@ function corrigirNomeRuaReconhecido(texto) {
     let resultado = String(texto || '');
     // Nome oficial confirmado em Juiz de Fora: Rua Mister Moore, no Centro.
     // O reconhecimento por voz pode interpretar "Moore" como "Muri", "Mury" ou "More".
-    resultado = resultado.replace(/(?:rua\\s+)?mister\\s+(?:muri|mury|mori|moori|more|moore|mure|murri|muryy)\\b/gi, 'Rua Mister Moore');
-    resultado = resultado.replace(/(?:rua\\s+)?mr\\.?\\s*(?:muri|mury|mori|moori|more|moore|mure|murri)\\b/gi, 'Rua Mister Moore');
-    return resultado.replace(/\\s+/g, ' ').trim();
+    resultado = resultado.replace(/(?:rua\s+)?mister\s+(?:muri|mury|mori|moori|more|moore|mure|murri|muryy)\b/gi, 'Rua Mister Moore');
+    resultado = resultado.replace(/(?:rua\s+)?mr\.?\s*(?:muri|mury|mori|moori|more|moore|mure|murri)\b/gi, 'Rua Mister Moore');
+    return resultado.replace(/\s+/g, ' ').trim();
 }
 
 function encerrarDitadoEndereco(mensagem) {
