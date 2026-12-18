@@ -332,6 +332,7 @@
                 <div id="areaCalculando" class="carregando escondido" aria-live="polite">Calculando distância...</div>
 
                 <div class="linha-botoes">
+                    <button class="btn btn-principal" id="btnCalcularValor" onclick="calcular()">🧮 CALCULAR VALOR TOTAL</button>
                     <button class="btn btn-secundario" id="btnGerarPedido" onclick="gerarPedido()">✅ GERAR PEDIDO</button>
                 </div>
 
@@ -655,21 +656,9 @@ function invalidarCalculoPedido() {
     document.getElementById('caixaCopia').classList.add('escondido');
 }
 
-// Recalcula sozinho quando os campos necessários estiverem preenchidos.
+// O cálculo só acontece quando o cliente toca em CALCULAR VALOR TOTAL.
 function agendarCalculoAutomatico() {
     clearTimeout(temporizadorCalculoAutomatico);
-    temporizadorCalculoAutomatico = setTimeout(() => {
-        const origem = document.getElementById('endLoja').value.trim();
-        const destino = document.getElementById('endDest').value.trim();
-        const nome = document.getElementById('nomeDest').value.trim();
-        const telefone = document.getElementById('contatoDest').value.trim();
-        const caixinha = document.querySelector('input[name="caixinhaNatal"]:checked');
-        const valorContribuicao = Number(document.getElementById('valorCaixinha').value);
-        if (!googleCarregado || !servicoDistancia || !origem || !destino || !nome || !telefone || !caixinha) return;
-        if (caixinha.value === 'sim' && (!Number.isFinite(valorContribuicao) || valorContribuicao <= 0)) return;
-        if (calculoAutomaticoEmAndamento) return;
-        calcular(true);
-    }, 700);
 }
 
 document.addEventListener('input', (evento) => {
@@ -1100,7 +1089,7 @@ async function calcular(automatico = false) {
         }
     } catch (erro) {
         console.error(erro);
-        if (!automatico) alert("❌ Erro ao calcular distância. Confira os endereços e tente novamente.");
+        alert("❌ Erro ao calcular distância. Confira os endereços e tente novamente.");
         return false;
     } finally {
         document.getElementById('areaCalculando').classList.add('escondido');
@@ -1112,7 +1101,7 @@ async function calcular(automatico = false) {
 function gerarPedido() {
     if (!verificarNavegadorApp()) return;
     if (!dadosPedidoAtual) {
-        alert("⚠️ Aguarde o cálculo automático do valor da corrida aparecer no resumo.");
+        alert("⚠️ Toque em CALCULAR VALOR TOTAL e aguarde o resumo aparecer.");
         return;
     }
     if (!validarCaixinha()) return;
