@@ -329,10 +329,9 @@
                     </div>
                 </div>
 
-                <div id="areaCalculando" class="carregando escondido">🔄 Calculando distância total com Google Maps...</div>
+                <div id="areaCalculando" class="carregando escondido" aria-live="polite">Calculando distância...</div>
 
                 <div class="linha-botoes">
-                    <button class="btn btn-principal" id="btnCalcularValor" onclick="calcular()">🧮 CALCULAR VALOR TOTAL</button>
                     <button class="btn btn-secundario" id="btnGerarPedido" onclick="gerarPedido()">✅ GERAR PEDIDO</button>
                 </div>
 
@@ -500,6 +499,9 @@ const NUMERO_WHATSAPP = "5532999953215";
 let googleCarregado = false;
 let servicoDistancia = null;
 let dadosPedidoAtual = null;
+let temporizadorCalculoAutomatico = null;
+let calculoAutomaticoEmAndamento = false;
+let versaoCalculoPedido = 0;
 let reconhecimentoEnderecoAtivo = null;
 let botaoDitadoAtivo = null;
 let campoDitadoAtivo = null;
@@ -647,23 +649,41 @@ document.addEventListener('DOMContentLoaded', atualizarAvisoPagamento);
 // Invalida o cálculo anterior sempre que o cliente altera dados que afetam o pedido.
 // Assim, nenhum celular consegue gerar um pedido usando distância ou opções antigas.
 function invalidarCalculoPedido() {
-    if (!dadosPedidoAtual) return;
+    versaoCalculoPedido++;
     dadosPedidoAtual = null;
     document.getElementById('resumoPedido').classList.add('escondido');
     document.getElementById('caixaCopia').classList.add('escondido');
 }
 
+// Recalcula sozinho quando os campos necessários estiverem preenchidos.
+function agendarCalculoAutomatico() {
+    clearTimeout(temporizadorCalculoAutomatico);
+    temporizadorCalculoAutomatico = setTimeout(() => {
+        const origem = document.getElementById('endLoja').value.trim();
+        const destino = document.getElementById('endDest').value.trim();
+        const nome = document.getElementById('nomeDest').value.trim();
+        const telefone = document.getElementById('contatoDest').value.trim();
+        const caixinha = document.querySelector('input[name="caixinhaNatal"]:checked');
+        if (!googleCarregado || !servicoDistancia || !origem || !destino || !nome || !telefone || !caixinha) return;
+        if (calculoAutomaticoEmAndamento) return;
+        calcular(true);
+    }, 700);
+}
+
 document.addEventListener('input', (evento) => {
-    if (['endLoja', 'endDest', 'retorno', 'valorCaixinha'].includes(evento.target.id)) {
+    if (['endLoja', 'endDest', 'nomeDest', 'contatoDest', 'retorno', 'valorCaixinha'].includes(evento.target.id)) {
         invalidarCalculoPedido();
+        agendarCalculoAutomatico();
+    }
+});
+document.addEventListener('change', (evento) => {
+    if (evento.target.matches('input[name="retorno"], input[name="caixinhaNatal"], input[name="quemPaga"]')) {
+        invalidarCalculoPedido();
+        agendarCalculoAutomatico();
     }
 });
 
-document.addEventListener('change', (evento) => {
-    if (evento.target.matches('input[name="retorno"], input[name="caixinhaNatal"]')) {
-        invalidarCalculoPedido();
-    }
-});
+
 let textoPedidoGerado = "";
 let filtroAtivo = 'todos';
 let todosPedidosCarregados = {};
@@ -891,6 +911,7 @@ function buscarValorPorKm(kmArredondado) {
 function iniciarGoogle() {
     googleCarregado = true;
     servicoDistancia = new google.maps.DistanceMatrixService();
+    agendarCalculoAutomatico();
 }
 
 function geocodificarEndereco(endereco, identificacao) {
@@ -961,28 +982,13 @@ function mostrarAba(nomeAba) {
 }
 
 // ✅ CALCULAR — MOSTRA RESUMO COMPLETO
-async function calcular() {
+async function calcular(automatico = false) {
     if (!verificarNavegadorApp()) return false;
+    if (!googleCarregado || !servicoDistancia) return false;
+    if (calculoAutomaticoEmAndamento) return false;
+    calculoAutomaticoEmAndamento = true;
+    const versaoDestaConsulta = versaoCalculoPedido;
     dadosPedidoAtual = null;
-    if (!googleCarregado) {
-        document.getElementById('areaCalculando').classList.remove('escondido');
-        document.getElementById('areaCalculando').textContent = '🔄 Conectando ao serviço de cálculo...';
-        const googlePronto = await new Promise(resolve => {
-            const inicioEspera = Date.now();
-            const verificar = () => {
-                if (googleCarregado && servicoDistancia) return resolve(true);
-                if (Date.now() - inicioEspera >= 20000) return resolve(false);
-                setTimeout(verificar, 200);
-            };
-            verificar();
-        });
-        if (!googlePronto) {
-            document.getElementById('areaCalculando').classList.add('escondido');
-            alert('Não foi possível conectar ao serviço de cálculo. Verifique sua internet e tente novamente.');
-            return false;
-        }
-        document.getElementById('areaCalculando').textContent = '🔄 Calculando distância total com Google Maps...';
-    }
     
     const endLoja = document.getElementById('endLoja').value.trim();
     const endDest = document.getElementById('endDest').value.trim();
@@ -1010,6 +1016,7 @@ async function calcular() {
     const retorno = retornoEl ? retornoEl.value : 'nao';
     
     document.getElementById('areaCalculando').classList.remove('escondido');
+    document.getElementById('areaCalculando').textContent = 'Calculando distância...';
     document.getElementById('resumoPedido').classList.add('escondido');
     document.getElementById('caixaCopia').classList.add('escondido');
     
@@ -1031,6 +1038,7 @@ async function calcular() {
             avoidHighways: false
         });
         
+        if (versaoDestaConsulta !== versaoCalculoPedido) return false;
         if (resposta.rows[0].elements[0].status === 'OK') {
             const kmReal = resposta.rows[0].elements[0].distance.value / 1000;
             const kmArredondado = Math.ceil(kmReal);
@@ -1094,17 +1102,19 @@ async function calcular() {
         }
     } catch (erro) {
         console.error(erro);
-        alert("❌ Erro ao calcular distância. Tente novamente.");
+        if (!automatico) alert("❌ Erro ao calcular distância. Confira os endereços e tente novamente.");
         return false;
+    } finally {
+        document.getElementById('areaCalculando').classList.add('escondido');
+        calculoAutomaticoEmAndamento = false;
+        if (versaoDestaConsulta !== versaoCalculoPedido) agendarCalculoAutomatico();
     }
-    
-    document.getElementById('areaCalculando').classList.add('escondido');
 }
 
 function gerarPedido() {
     if (!verificarNavegadorApp()) return;
     if (!dadosPedidoAtual) {
-        alert("⚠️ Primeiro clique em CALCULAR VALOR TOTAL para visualizar o resumo.");
+        alert("⚠️ Aguarde o cálculo automático do valor da corrida aparecer no resumo.");
         return;
     }
     const nomeLoja = document.getElementById('nomeLoja').value.trim();
@@ -1187,6 +1197,7 @@ function refazerPedido() {
     document.getElementById('resumoPedido').classList.add('escondido');
     document.getElementById('caixaCopia').classList.add('escondido');
     document.getElementById('avisoIphone').style.display = 'none';
+    invalidarCalculoPedido();
     dadosPedidoAtual = null;
     textoPedidoGerado = '';
     
