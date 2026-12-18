@@ -561,7 +561,7 @@ function iniciarDitadoEndereco(idCampo, botao) {
                 if (item[j] && item[j].transcript) alternativas.push(item[j].transcript.trim());
             }
             // Prefere uma alternativa que corresponda ao nome local conhecido, quando disponível.
-            const melhor = alternativas.find(opcao => /rua\\s+mister\\s+moore/i.test(corrigirNomeRuaReconhecido(opcao))) || alternativas[0] || '';
+            const melhor = alternativas.find(opcao => /rua\s+mister\s+moore/i.test(corrigirNomeRuaReconhecido(opcao))) || alternativas[0] || '';
             if (!melhor) continue;
             if (item.isFinal) transcricaoFinal += melhor + ' ';
             else transcricaoParcial += melhor;
