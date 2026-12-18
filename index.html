@@ -140,7 +140,10 @@
         .titulo-bloco h4 {color: var(--azul); font-size: 18px;}
         .aviso-auto {font-size:13px; color:var(--primaria); margin-top:-5px; margin-bottom:8px;}
         .campo-com-microfone {display:flex; gap:8px; align-items:stretch;}
-        .campo-com-microfone input {flex:1; min-width:0;}
+        .campo-com-microfone input {width:0; flex:1 1 0%; min-width:0; padding-left:12px; padding-right:12px;}
+        .campo-com-microfone {width:100%; min-width:0;}
+        .campo-com-microfone .btn-microfone {flex:0 0 50px; width:50px; min-width:50px; min-height:50px;}
+        @media (max-width:380px) {.campo-com-microfone {gap:6px;} .campo-com-microfone input {font-size:15px;}}
         .btn-microfone {width:54px; min-width:54px; border:2px solid var(--dourado); border-radius:14px; background:linear-gradient(135deg,#F59E0B,#D97706); color:#17212B; font-size:20px; cursor:pointer;}
         .btn-microfone.gravando {background:linear-gradient(135deg,#EF4444,#B91C1C); color:white; border-color:#FCA5A5; animation:pulsar-microfone 1s infinite;}
         @keyframes pulsar-microfone {50%{box-shadow:0 0 0 7px rgba(239,68,68,.18);}}
@@ -215,7 +218,7 @@
                     <div class="titulo-bloco">
                         <h4>📋 DADOS DA ENTREGA</h4>
                     </div>
-                    <div class="aviso-novidade-voz"><strong>NOVIDADE: DITADO POR VOZ!</strong><br>Toque no microfone e fale o endereço. O texto será preenchido automaticamente. Confira antes de continuar. Você também pode digitar normalmente.</div>
+                    <div class="aviso-novidade-voz"><strong>NOVIDADE: DITADO POR VOZ!</strong><br>Toque no microfone e fale o endereço. Ele continuará ouvindo mesmo durante pequenas pausas. Toque novamente para encerrar. O texto será preenchido automaticamente para você conferir e corrigir. Você também pode digitar normalmente.</div>
 
                     <h3 style="color:var(--dourado); margin:0 0 14px;">📍 Origem <span style="font-size:14px; color:#9CA3AF;">(De onde sai)</span></h3>
                     
@@ -228,7 +231,7 @@
                     <label>Endereço completo <span>*</span></label>
                     <div class="campo-com-microfone">
                         <input type="text" id="endLoja" placeholder="Rua, número, bairro — Juiz de Fora-MG">
-                        <button type="button" class="btn-microfone" aria-label="Ditado por voz do endereço de origem" title="Falar endereço" onclick="iniciarDitadoEndereco('endLoja', this)"><i class="fa-solid fa-microphone"></i></button>
+                        <button type="button" class="btn-microfone" aria-pressed="false" aria-label="Iniciar ditado por voz do endereço de origem" title="Falar endereço. Toque novamente para encerrar." onclick="iniciarDitadoEndereco('endLoja', this)"><i class="fa-solid fa-microphone"></i></button>
                     </div>
                     <p class="aviso-voz" id="statusVozEndLoja" aria-live="polite"></p>
                     <p class="aviso-auto">O microfone apenas preenche o texto. A validação do endereço continua acontecendo somente ao calcular o pedido.</p>
@@ -244,7 +247,7 @@
                     <label>Endereço completo <span>*</span></label>
                     <div class="campo-com-microfone">
                         <input type="text" id="endDest" placeholder="Rua, número, apartamento, bairro — Juiz de Fora-MG">
-                        <button type="button" class="btn-microfone" aria-label="Ditado por voz do endereço de destino" title="Falar endereço" onclick="iniciarDitadoEndereco('endDest', this)"><i class="fa-solid fa-microphone"></i></button>
+                        <button type="button" class="btn-microfone" aria-pressed="false" aria-label="Iniciar ditado por voz do endereço de destino" title="Falar endereço. Toque novamente para encerrar." onclick="iniciarDitadoEndereco('endDest', this)"><i class="fa-solid fa-microphone"></i></button>
                     </div>
                     <p class="aviso-voz" id="statusVozEndDest" aria-live="polite"></p>
                     <p class="aviso-auto">✅ Google Maps valida automaticamente. Você também pode digitar normalmente.</p>
@@ -478,6 +481,42 @@ let googleCarregado = false;
 let servicoDistancia = null;
 let dadosPedidoAtual = null;
 let reconhecimentoEnderecoAtivo = null;
+let botaoDitadoAtivo = null;
+let campoDitadoAtivo = null;
+let ditadoEnderecoLigado = false;
+let temporizadorReinicioDitado = null;
+
+function corrigirNomeRuaReconhecido(texto) {
+    let resultado = String(texto || '');
+    // Nome oficial confirmado em Juiz de Fora: Rua Mister Moore, no Centro.
+    // O reconhecimento por voz pode interpretar "Moore" como "Muri", "Mury" ou "More".
+    resultado = resultado.replace(/(?:rua\\s+)?mister\\s+(?:muri|mury|mori|moori|more|moore|mure|murri|muryy)\\b/gi, 'Rua Mister Moore');
+    resultado = resultado.replace(/(?:rua\\s+)?mr\\.?\\s*(?:muri|mury|mori|moori|more|moore|mure|murri)\\b/gi, 'Rua Mister Moore');
+    return resultado.replace(/\\s+/g, ' ').trim();
+}
+
+function encerrarDitadoEndereco(mensagem) {
+    ditadoEnderecoLigado = false;
+    if (temporizadorReinicioDitado) clearTimeout(temporizadorReinicioDitado);
+    temporizadorReinicioDitado = null;
+    if (botaoDitadoAtivo) {
+        botaoDitadoAtivo.classList.remove('gravando');
+        botaoDitadoAtivo.setAttribute('aria-pressed', 'false');
+        botaoDitadoAtivo.setAttribute('aria-label', 'Iniciar ditado por voz');
+    }
+    if (mensagem && campoDitadoAtivo) {
+        const id = campoDitadoAtivo.id;
+        const status = document.getElementById(id === 'endLoja' ? 'statusVozEndLoja' : 'statusVozEndDest');
+        if (status) status.textContent = mensagem;
+    }
+    if (reconhecimentoEnderecoAtivo) {
+        const atual = reconhecimentoEnderecoAtivo;
+        reconhecimentoEnderecoAtivo = null;
+        try { atual.stop(); } catch (e) {}
+    }
+    botaoDitadoAtivo = null;
+    campoDitadoAtivo = null;
+}
 
 function iniciarDitadoEndereco(idCampo, botao) {
     const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -487,46 +526,84 @@ function iniciarDitadoEndereco(idCampo, botao) {
         status.textContent = 'Ditado por voz indisponível neste navegador. Digite o endereço normalmente.';
         return;
     }
-    if (reconhecimentoEnderecoAtivo) {
-        try { reconhecimentoEnderecoAtivo.stop(); } catch (e) {}
-        reconhecimentoEnderecoAtivo = null;
+
+    // Um segundo toque no mesmo botão encerra a escuta. Pequenas pausas não encerram o ditado.
+    if (ditadoEnderecoLigado && botaoDitadoAtivo === botao) {
+        encerrarDitadoEndereco('Ditado encerrado. Confira o endereço e corrija se necessário.');
+        return;
     }
+    if (ditadoEnderecoLigado) {
+        encerrarDitadoEndereco();
+    }
+
     const reconhecimento = new SpeechRecognitionAPI();
     reconhecimento.lang = 'pt-BR';
-    reconhecimento.interimResults = false;
-    reconhecimento.maxAlternatives = 1;
+    reconhecimento.continuous = true;
+    reconhecimento.interimResults = true;
+    reconhecimento.maxAlternatives = 5;
+
     reconhecimentoEnderecoAtivo = reconhecimento;
+    botaoDitadoAtivo = botao;
+    campoDitadoAtivo = campo;
+    ditadoEnderecoLigado = true;
     botao.classList.add('gravando');
-    status.textContent = 'Ouvindo... fale a rua e o número.';
+    botao.setAttribute('aria-pressed', 'true');
+    botao.setAttribute('aria-label', 'Encerrar ditado por voz');
+    status.textContent = 'Microfone ligado. Fale o endereço com calma. Toque novamente para encerrar.';
+
     reconhecimento.onresult = (evento) => {
-        const fala = evento.results && evento.results[0] && evento.results[0][0] ? evento.results[0][0].transcript.trim() : '';
-        if (fala) {
-            campo.value = fala;
+        let transcricaoFinal = '';
+        let transcricaoParcial = '';
+        for (let i = 0; i < evento.results.length; i++) {
+            const item = evento.results[i];
+            const melhor = item && item[0] ? item[0].transcript : '';
+            if (!melhor) continue;
+            if (item.isFinal) transcricaoFinal += melhor + ' ';
+            else transcricaoParcial += melhor;
+        }
+        if (transcricaoFinal.trim()) {
+            campo.value = corrigirNomeRuaReconhecido(transcricaoFinal);
             campo.dispatchEvent(new Event('input', { bubbles: true }));
-            status.textContent = 'Endereço preenchido. Confira e corrija se necessário.';
+            status.textContent = 'Endereço preenchido. O microfone continua ligado. Confira e corrija se necessário.';
+        } else if (transcricaoParcial.trim()) {
+            status.textContent = 'Ouvindo: ' + corrigirNomeRuaReconhecido(transcricaoParcial);
         }
     };
+
     reconhecimento.onerror = (evento) => {
         const mensagens = {
             'not-allowed': 'Permita o acesso ao microfone nas configurações do navegador.',
             'service-not-allowed': 'O navegador bloqueou o reconhecimento de voz. Digite o endereço.',
-            'no-speech': 'Nenhuma fala identificada. Tente novamente ou digite o endereço.',
-            'network': 'Falha no serviço de reconhecimento. Digite o endereço normalmente.'
+            'audio-capture': 'Não foi possível acessar o microfone deste aparelho.',
+            'network': 'Falha temporária no reconhecimento de voz. Tente novamente ou digite o endereço.',
+            'no-speech': 'Ainda não identifiquei fala. O microfone continuará tentando ouvir.',
+            'aborted': 'O ditado foi interrompido.'
         };
-        status.textContent = mensagens[evento.error] || 'Não foi possível reconhecer a fala. Você pode digitar normalmente.';
+        if (evento.error === 'not-allowed' || evento.error === 'service-not-allowed' || evento.error === 'audio-capture') {
+            encerrarDitadoEndereco(mensagens[evento.error]);
+        } else if (evento.error !== 'no-speech') {
+            status.textContent = mensagens[evento.error] || 'Falha no reconhecimento. Você pode digitar normalmente.';
+        }
     };
+
     reconhecimento.onend = () => {
-        botao.classList.remove('gravando');
-        if (reconhecimentoEnderecoAtivo === reconhecimento) reconhecimentoEnderecoAtivo = null;
+        if (!ditadoEnderecoLigado || reconhecimentoEnderecoAtivo !== reconhecimento) return;
+        // Alguns navegadores encerram a sessão após silêncio. Reinicia enquanto o cliente não tocar para parar.
+        temporizadorReinicioDitado = setTimeout(() => {
+            if (!ditadoEnderecoLigado || reconhecimentoEnderecoAtivo !== reconhecimento) return;
+            try { reconhecimento.start(); }
+            catch (erro) {
+                encerrarDitadoEndereco('O navegador encerrou o ditado. Confira o texto ou digite o endereço.');
+            }
+        }, 350);
     };
-    try { reconhecimento.start(); }
-    catch (erro) {
-        botao.classList.remove('gravando');
-        status.textContent = 'Não foi possível iniciar o microfone. Digite o endereço normalmente.';
-        reconhecimentoEnderecoAtivo = null;
+
+    try {
+        reconhecimento.start();
+    } catch (erro) {
+        encerrarDitadoEndereco('Não foi possível iniciar o microfone. Digite o endereço normalmente.');
     }
 }
-
 function atualizarAvisoPagamento() {
     const quemPaga = document.querySelector('input[name="quemPaga"]:checked');
     const aviso = document.getElementById('avisoPagamentoDestaque');
