@@ -618,12 +618,26 @@ async function copiarTextoPedido() {
     } else alert("⚠️ Copie manualmente o texto.");
 }
 
-function abrirWhatsAppDireto() {
-    if (!textoPedidoGerado) { alert("⚠️ Calcule e gere o pedido primeiro!"); return; }
-    const urlWhatsApp = 'https://wa.me/' + NUMERO_WHATSAPP + '?text=' + encodeURIComponent(textoPedidoGerado);
-    const janelaWhatsApp = window.open(urlWhatsApp, '_blank');
-    if (!janelaWhatsApp) {
-        window.location.href = urlWhatsApp;
+function abrirWhatsAppDireto(janelaPreaberta = null) {
+    if (!textoPedidoGerado) { 
+        if (janelaPreaberta && !janelaPreaberta.closed) janelaPreaberta.close();
+        alert("⚠️ Calcule e gere o pedido primeiro!"); 
+        return; 
+    }
+    const urlWhatsApp = 'https://api.whatsapp.com/send?phone=' + NUMERO_WHATSAPP + '&text=' + encodeURIComponent(textoPedidoGerado);
+    let janelaWhatsApp = janelaPreaberta;
+    if (janelaWhatsApp && !janelaWhatsApp.closed) {
+        try {
+            janelaWhatsApp.location.replace(urlWhatsApp);
+            janelaWhatsApp.focus();
+        } catch (erro) {
+            window.location.href = urlWhatsApp;
+        }
+    } else {
+        janelaWhatsApp = window.open(urlWhatsApp, '_blank');
+        if (!janelaWhatsApp) {
+            window.location.href = urlWhatsApp;
+        }
     }
 
     // A contribuição é escolhida novamente a cada novo pedido.
@@ -884,6 +898,10 @@ function gerarPedido() {
         alert("⚠️ Clique primeiro em 'CALCULAR VALOR TOTAL'!");
         return;
     }
+
+    // Reserva a janela do WhatsApp ainda dentro do clique do cliente.
+    // Isso evita o bloqueio de pop-ups em navegadores Android e iOS.
+    const janelaWhatsAppPedido = window.open('about:blank', '_blank');
     
     const retorno = document.querySelector('input[name="retorno"]:checked').value;
     const quemPaga = document.querySelector('input[name="quemPaga"]:checked').value;
@@ -922,7 +940,7 @@ function gerarPedido() {
         .then(() => console.log('✅ Pedido salvo:', idPedido))
         .catch(e => console.error('❌ Erro ao salvar:', e));
     
-    abrirWhatsAppDireto();
+    abrirWhatsAppDireto(janelaWhatsAppPedido);
 }
 
 function refazerPedido() {
