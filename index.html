@@ -223,10 +223,18 @@
                     <h3 style="color:var(--dourado); margin:0 0 14px;">📍 Origem <span style="font-size:14px; color:#9CA3AF;">(De onde sai)</span></h3>
                     
                     <label>Nome / Responsável <span>*</span></label>
-                    <input type="text" id="nomeLoja" placeholder="Nome da loja ou pessoa">
+                    <div class="campo-com-microfone">
+                        <input type="text" id="nomeLoja" placeholder="Nome da loja ou pessoa">
+                        <button type="button" class="btn-microfone" aria-pressed="false" aria-label="Ditado por voz do nome da origem" title="Falar nome. Toque novamente para encerrar." onclick="iniciarDitadoEndereco('nomeLoja', this)"><i class="fa-solid fa-microphone"></i></button>
+                    </div>
+                    <p class="aviso-voz" id="nomeLojaVoz" aria-live="polite"></p>
                     
                     <label>Contato <span class="opcional">(Opcional)</span></label>
-                    <input type="tel" id="contatoLoja" placeholder="(32) 9XXXX-XXXX">
+                    <div class="campo-com-microfone">
+                        <input type="tel" id="contatoLoja" placeholder="(32) 9XXXX-XXXX">
+                        <button type="button" class="btn-microfone" aria-pressed="false" aria-label="Ditado por voz do telefone da origem" title="Falar telefone. Toque novamente para encerrar." onclick="iniciarDitadoEndereco('contatoLoja', this)"><i class="fa-solid fa-microphone"></i></button>
+                    </div>
+                    <p class="aviso-voz" id="contatoLojaVoz" aria-live="polite"></p>
                     
                     <label>Endereço completo <span>*</span></label>
                     <div class="campo-com-microfone">
@@ -239,10 +247,18 @@
                     <h3 style="color:var(--dourado); margin:30px 0 14px;">📍 Destino <span style="font-size:14px; color:#9CA3AF;">(Para onde vai)</span></h3>
                     
                     <label>Nome do Destinatário <span>*</span></label>
-                    <input type="text" id="nomeDest" placeholder="Nome completo">
+                    <div class="campo-com-microfone">
+                        <input type="text" id="nomeDest" placeholder="Nome completo">
+                        <button type="button" class="btn-microfone" aria-pressed="false" aria-label="Ditado por voz do nome do destinatário" title="Falar nome. Toque novamente para encerrar." onclick="iniciarDitadoEndereco('nomeDest', this)"><i class="fa-solid fa-microphone"></i></button>
+                    </div>
+                    <p class="aviso-voz" id="nomeDestVoz" aria-live="polite"></p>
                     
                     <label>Telefone do Destinatário <span>*</span></label>
-                    <input type="tel" id="contatoDest" placeholder="(32) 9XXXX-XXXX" required autocomplete="tel">
+                    <div class="campo-com-microfone">
+                        <input type="tel" id="contatoDest" placeholder="(32) 9XXXX-XXXX" required autocomplete="tel">
+                        <button type="button" class="btn-microfone" aria-pressed="false" aria-label="Ditado por voz do telefone do destinatário" title="Falar telefone. Toque novamente para encerrar." onclick="iniciarDitadoEndereco('contatoDest', this)"><i class="fa-solid fa-microphone"></i></button>
+                    </div>
+                    <p class="aviso-voz" id="contatoDestVoz" aria-live="polite"></p>
                     
                     <label>Endereço completo <span>*</span></label>
                     <div class="campo-com-microfone">
@@ -253,7 +269,11 @@
                     <p class="aviso-auto">✅ Google Maps valida automaticamente. Você também pode digitar normalmente.</p>
 
                     <label>Ponto de Referência / Observação <span class="opcional">(Opcional)</span></label>
-                    <input type="text" id="refDest" placeholder="Perto de onde? Andar, portaria...">
+                    <div class="campo-com-microfone">
+                        <input type="text" id="refDest" placeholder="Perto de onde? Andar, portaria...">
+                        <button type="button" class="btn-microfone" aria-pressed="false" aria-label="Ditado por voz do ponto de referência" title="Falar referência. Toque novamente para encerrar." onclick="iniciarDitadoEndereco('refDest', this)"><i class="fa-solid fa-microphone"></i></button>
+                    </div>
+                    <p class="aviso-voz" id="refDestVoz" aria-live="polite"></p>
                 </div>
 
                 <h3 style="color:var(--dourado); margin:30px 0 14px;">⚙️ Opções Adicionais</h3>
@@ -506,7 +526,7 @@ function encerrarDitadoEndereco(mensagem) {
     }
     if (mensagem && campoDitadoAtivo) {
         const id = campoDitadoAtivo.id;
-        const status = document.getElementById(id === 'endLoja' ? 'statusVozEndLoja' : 'statusVozEndDest');
+        const status = document.getElementById(id + 'Voz') || document.getElementById(id === 'endLoja' ? 'statusVozEndLoja' : 'statusVozEndDest');
         if (status) status.textContent = mensagem;
     }
     if (reconhecimentoEnderecoAtivo) {
@@ -521,7 +541,7 @@ function encerrarDitadoEndereco(mensagem) {
 function iniciarDitadoEndereco(idCampo, botao) {
     const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
     const campo = document.getElementById(idCampo);
-    const status = document.getElementById(idCampo === 'endLoja' ? 'statusVozEndLoja' : 'statusVozEndDest');
+    const status = document.getElementById(idCampo + 'Voz') || document.getElementById(idCampo === 'endLoja' ? 'statusVozEndLoja' : 'statusVozEndDest');
     if (!SpeechRecognitionAPI) {
         status.textContent = 'Ditado por voz indisponível neste navegador. Digite o endereço normalmente.';
         return;
