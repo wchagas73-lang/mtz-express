@@ -1249,13 +1249,19 @@ function gerarPedido() {
 
     // A gravação termina antes da navegação, evitando perder o pedido no painel.
     // O bloqueio do botão impede cliques repetidos e pedidos duplicados.
+    let whatsappJaAberto = false;
     const abrirDestinoWhatsApp = () => {
+        if (whatsappJaAberto) return;
+        whatsappJaAberto = true;
         const urlWhatsApp = 'https://wa.me/' + NUMERO_WHATSAPP + '?text=' + encodeURIComponent(textoPedidoGerado);
         window.location.assign(urlWhatsApp);
     };
 
+    // Não deixa uma demora na gravação impedir a abertura do WhatsApp.
+    const limiteGravacao = setTimeout(abrirDestinoWhatsApp, 2500);
     referenciaPedidos.child(idPedido).set(pedido)
         .then(() => {
+            clearTimeout(limiteGravacao);
             // Exige uma nova escolha de Caixinha somente para o próximo pedido.
             document.querySelectorAll('input[name="caixinhaNatal"]').forEach(radio => { radio.checked = false; });
             document.getElementById('valorCaixinha').value = '';
@@ -1268,11 +1274,10 @@ function gerarPedido() {
             abrirDestinoWhatsApp();
         })
         .catch(erro => {
-            console.error('Erro ao salvar pedido antes de abrir WhatsApp:', erro);
-            alert('Não foi possível registrar o pedido no painel. O texto continua disponível para cópia manual.');
-            pedidoEmProcessamento = false;
-            botaoGerar.disabled = false;
-            botaoGerar.textContent = '✅ GERAR PEDIDO';
+            clearTimeout(limiteGravacao);
+            console.error('Erro ao salvar pedido no painel:', erro);
+            // O WhatsApp continua sendo aberto mesmo se o painel estiver indisponível.
+            abrirDestinoWhatsApp();
         });
 }
 
