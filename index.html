@@ -502,6 +502,7 @@ let servicoDistancia = null;
 let dadosPedidoAtual = null;
 let temporizadorCalculoAutomatico = null;
 let calculoAutomaticoEmAndamento = false;
+let calculoManualAguardandoGoogle = false;
 let versaoCalculoPedido = 0;
 let reconhecimentoEnderecoAtivo = null;
 let botaoDitadoAtivo = null;
@@ -851,16 +852,6 @@ function abrirWhatsAppDireto(janelaPreaberta = null) {
     // que pode permanecer branca ou ser bloqueada no navegador do celular.
     window.location.href = urlWhatsApp;
 
-    // A contribuição é escolhida novamente a cada novo pedido.
-    document.querySelectorAll('input[name="caixinhaNatal"]').forEach(radio => {
-        radio.checked = false;
-    });
-    document.getElementById('valorCaixinha').value = '';
-    document.getElementById('valorCaixinha').style.display = 'none';
-    document.getElementById('labelSimNatal').classList.remove('selecionado-sim');
-    document.getElementById('labelNaoNatal').classList.remove('selecionado-nao');
-    document.getElementById('avisoEscolhaNatal').style.display = 'none';
-    document.getElementById('caixinhaNatalBloco').classList.remove('erro-preenchimento');
 }
 
 function verificarNavegadorApp() {
@@ -911,6 +902,10 @@ function iniciarGoogle() {
     googleCarregado = true;
     servicoDistancia = new google.maps.DistanceMatrixService();
     agendarCalculoAutomatico();
+    if (calculoManualAguardandoGoogle) {
+        calculoManualAguardandoGoogle = false;
+        calcular();
+    }
 }
 
 function geocodificarEndereco(endereco, identificacao) {
@@ -983,18 +978,31 @@ function mostrarAba(nomeAba) {
 // ✅ CALCULAR — MOSTRA RESUMO COMPLETO
 async function calcular(automatico = false) {
     if (!verificarNavegadorApp()) return false;
-    if (!googleCarregado || !servicoDistancia || calculoAutomaticoEmAndamento) return false;
+    if (calculoAutomaticoEmAndamento) return false;
+    if (!googleCarregado || !servicoDistancia) {
+        calculoManualAguardandoGoogle = true;
+        const area = document.getElementById('areaCalculando');
+        area.textContent = 'Aguarde, estamos carregando o serviço de cálculo...';
+        area.classList.remove('escondido');
+        return false;
+    }
     
     const endLoja = document.getElementById('endLoja').value.trim();
     const endDest = document.getElementById('endDest').value.trim();
     const nomeDest = document.getElementById('nomeDest').value.trim();
     const contatoDest = document.getElementById('contatoDest').value.trim();
 
-    if (!nomeDest || !endDest || !contatoDest || !endLoja) return false;
+    if (!document.getElementById('nomeLoja').value.trim() || !endLoja || !nomeDest || !endDest || !contatoDest) {
+        alert('⚠️ Preencha o nome e endereço da origem, além do nome, telefone e endereço do destinatário.');
+        return false;
+    }
     if (!validarCaixinha()) return false;
     
     const quemPaga = document.querySelector('input[name="quemPaga"]:checked');
-    if (!quemPaga) return false;
+    if (!quemPaga) {
+        alert('⚠️ Selecione quem vai pagar a entrega.');
+        return false;
+    }
     
     const retornoEl = document.querySelector('input[name="retorno"]:checked');
     const retorno = retornoEl ? retornoEl.value : 'nao';
@@ -1180,19 +1188,10 @@ function refazerPedido() {
     document.getElementById('contatoDest').value = '';
     document.getElementById('endDest').value = '';
     document.getElementById('refDest').value = '';
-    document.getElementById('valorCaixinha').value = '';
     
     document.querySelectorAll('input[name="retorno"]')[1].checked = false;
     document.querySelectorAll('input[name="retorno"]')[0].checked = true;
     document.querySelectorAll('input[name="quemPaga"]')[0].checked = true;
-    document.querySelectorAll('input[name="caixinhaNatal"]').forEach(r => r.checked = false);
-    
-    document.getElementById('valorCaixinha').style.display = 'none';
-    document.getElementById('labelSimNatal').classList.remove('selecionado-sim');
-    document.getElementById('labelNaoNatal').classList.remove('selecionado-nao');
-    document.getElementById('avisoEscolhaNatal').style.display = 'none';
-    document.getElementById('caixinhaNatalBloco').classList.remove('erro-preenchimento');
-    
     document.getElementById('resumoPedido').classList.add('escondido');
     document.getElementById('caixaCopia').classList.add('escondido');
     document.getElementById('avisoIphone').style.display = 'none';
