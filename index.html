@@ -231,7 +231,7 @@
                     
                     <label>Contato <span class="opcional">(Opcional)</span></label>
                     <div class="campo-com-microfone">
-                        <input type="tel" id="contatoLoja" placeholder="(32) 9XXXX-XXXX">
+                        <input type="tel" id="contatoLoja" inputmode="numeric" pattern="[0-9]*" maxlength="11" autocomplete="tel" placeholder="Somente números">
                         <button type="button" class="btn-microfone" aria-pressed="false" aria-label="Ditado por voz do telefone da origem" title="Falar telefone. Toque novamente para encerrar." onclick="iniciarDitadoEndereco('contatoLoja', this)"><i class="fa-solid fa-microphone"></i></button>
                     </div>
                     <p class="aviso-voz" id="contatoLojaVoz" aria-live="polite"></p>
@@ -255,7 +255,7 @@
                     
                     <label>Telefone do Destinatário <span>*</span></label>
                     <div class="campo-com-microfone">
-                        <input type="tel" id="contatoDest" placeholder="(32) 9XXXX-XXXX" required autocomplete="tel">
+                        <input type="tel" id="contatoDest" inputmode="numeric" pattern="[0-9]*" maxlength="11" autocomplete="tel" placeholder="Somente números" required>
                         <button type="button" class="btn-microfone" aria-pressed="false" aria-label="Ditado por voz do telefone do destinatário" title="Falar telefone. Toque novamente para encerrar." onclick="iniciarDitadoEndereco('contatoDest', this)"><i class="fa-solid fa-microphone"></i></button>
                     </div>
                     <p class="aviso-voz" id="contatoDestVoz" aria-live="polite"></p>
@@ -476,7 +476,7 @@
         </div>
     </div>
 
-<script async defer src="https://maps.googleapis.com/maps/api/js?key=AIzaSyCwPteUqAxzWCVDlNl8nJKv4L4F3h5iEeI&libraries=places&callback=iniciarGoogle"></script>
+<script async defer src="https://maps.googleapis.com/maps/api/js?key=AIzaSyCwPteUqAxzWCVDlNl8nJKv4L4F3h5iEeI&libraries=places&callback=iniciarGoogle" onerror="falhaCarregamentoGoogle()"></script>
 
 <script>
 const firebaseConfig = {
@@ -663,9 +663,13 @@ function agendarCalculoAutomatico() {
 }
 
 document.addEventListener('input', (evento) => {
-    if (['endLoja', 'endDest', 'nomeDest', 'contatoDest', 'retorno', 'valorCaixinha'].includes(evento.target.id)) {
+    const campo = evento.target;
+    if (campo && ['contatoLoja', 'contatoDest'].includes(campo.id)) {
+        const apenasNumeros = campo.value.replace(/\\D/g, '').slice(0, 11);
+        if (campo.value !== apenasNumeros) campo.value = apenasNumeros;
+    }
+    if (campo && ['nomeLoja', 'contatoLoja', 'endLoja', 'nomeDest', 'contatoDest', 'endDest', 'refDest', 'valorCaixinha'].includes(campo.id)) {
         invalidarCalculoPedido();
-        agendarCalculoAutomatico();
     }
 });
 document.addEventListener('change', (evento) => {
@@ -898,6 +902,16 @@ function buscarValorPorKm(kmArredondado) {
     return 40 + (kmCobrado - 10) * 3;
 }
 
+function falhaCarregamentoGoogle() {
+    googleCarregado = false;
+    servicoDistancia = null;
+    calculoManualAguardandoGoogle = false;
+    const area = document.getElementById('areaCalculando');
+    area.textContent = 'Não foi possível carregar o Google Maps. Verifique sua conexão e tente novamente.';
+    area.classList.remove('escondido');
+    alert('❌ O serviço de cálculo de rotas não carregou. Confira a conexão com a internet e tente novamente.');
+}
+
 function iniciarGoogle() {
     googleCarregado = true;
     servicoDistancia = new google.maps.DistanceMatrixService();
@@ -975,14 +989,68 @@ function mostrarAba(nomeAba) {
     }
 }
 
-// ✅ CALCULAR — MOSTRA RESUMO COMPLETO
+function validarFormularioPedido() {
+    const obrigatorios = [
+        { id: 'nomeLoja', nome: 'Nome / responsável da origem' },
+        { id: 'endLoja', nome: 'Endereço completo da origem' },
+        { id: 'nomeDest', nome: 'Nome do destinatário' },
+        { id: 'contatoDest', nome: 'Telefone do destinatário' },
+        { id: 'endDest', nome: 'Endereço completo do destino' }
+    ];
+    const erros = [];
+    let primeiroCampo = null;
+    obrigatorios.forEach(item => {
+        const campo = document.getElementById(item.id);
+        if (!campo.value.trim()) {
+            erros.push(item.nome + ': preenchimento obrigatório.');
+            campo.setAttribute('aria-invalid', 'true');
+            if (!primeiroCampo) primeiroCampo = campo;
+        } else {
+            campo.removeAttribute('aria-invalid');
+        }
+    });
+
+    const telefoneOrigem = document.getElementById('contatoLoja');
+    const telefoneDestino = document.getElementById('contatoDest');
+    [telefoneOrigem, telefoneDestino].forEach(campo => {
+        campo.value = campo.value.replace(/\\D/g, '').slice(0, 11);
+    });
+    if (telefoneOrigem.value && !/^\\d{10,11}$/.test(telefoneOrigem.value)) {
+        erros.push('Contato da origem: informe DDD + telefone, com 10 ou 11 números.');
+        telefoneOrigem.setAttribute('aria-invalid', 'true');
+        if (!primeiroCampo) primeiroCampo = telefoneOrigem;
+    } else telefoneOrigem.removeAttribute('aria-invalid');
+    if (telefoneDestino.value && !/^\\d{10,11}$/.test(telefoneDestino.value)) {
+        erros.push('Telefone do destinatário: informe DDD + telefone, com 10 ou 11 números.');
+        telefoneDestino.setAttribute('aria-invalid', 'true');
+        if (!primeiroCampo) primeiroCampo = telefoneDestino;
+    } else telefoneDestino.removeAttribute('aria-invalid');
+
+    const retorno = document.querySelector('input[name="retorno"]:checked');
+    if (!retorno) erros.push('Retorno: selecione Sim ou Não.');
+    const quemPaga = document.querySelector('input[name="quemPaga"]:checked');
+    if (!quemPaga) erros.push('Quem paga: selecione Origem ou Destino.');
+
+    if (erros.length) {
+        alert('⚠️ CORRIJA OS DADOS ANTES DE CONTINUAR:\\n\\n• ' + erros.join('\\n• '));
+        if (primeiroCampo) {
+            primeiroCampo.focus();
+            primeiroCampo.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        return false;
+    }
+    return true;
+}
+
+// O toque em CALCULAR inicia a validação e, com os dados corretos, a rota imediatamente.
 async function calcular(automatico = false) {
     if (!verificarNavegadorApp()) return false;
     if (calculoAutomaticoEmAndamento) return false;
+    if (!validarFormularioPedido() || !validarCaixinha()) return false;
     if (!googleCarregado || !servicoDistancia) {
         calculoManualAguardandoGoogle = true;
         const area = document.getElementById('areaCalculando');
-        area.textContent = 'Aguarde, estamos carregando o serviço de cálculo...';
+        area.textContent = 'Carregando o serviço de mapas. O cálculo começará automaticamente assim que estiver pronto...';
         area.classList.remove('escondido');
         return false;
     }
@@ -991,18 +1059,6 @@ async function calcular(automatico = false) {
     const endDest = document.getElementById('endDest').value.trim();
     const nomeDest = document.getElementById('nomeDest').value.trim();
     const contatoDest = document.getElementById('contatoDest').value.trim();
-
-    if (!document.getElementById('nomeLoja').value.trim() || !endLoja || !nomeDest || !endDest || !contatoDest) {
-        alert('⚠️ Preencha o nome e endereço da origem, além do nome, telefone e endereço do destinatário.');
-        return false;
-    }
-    if (!validarCaixinha()) return false;
-    
-    const quemPaga = document.querySelector('input[name="quemPaga"]:checked');
-    if (!quemPaga) {
-        alert('⚠️ Selecione quem vai pagar a entrega.');
-        return false;
-    }
     
     const retornoEl = document.querySelector('input[name="retorno"]:checked');
     const retorno = retornoEl ? retornoEl.value : 'nao';
@@ -1092,12 +1148,13 @@ async function calcular(automatico = false) {
             return true;
             
         } else {
-            alert("⚠️ Não foi possível calcular a distância. Verifique os endereços.");
+            const statusRota = resposta.rows?.[0]?.elements?.[0]?.status || 'indisponível';
+            alert("⚠️ O Google Maps não conseguiu calcular esta rota (" + statusRota + "). Confira os endereços completos e tente novamente.");
             return false;
         }
     } catch (erro) {
         console.error(erro);
-        alert("❌ Erro ao calcular distância. Confira os endereços e tente novamente.");
+        alert("❌ " + (erro && erro.message ? erro.message : "Erro ao calcular a distância. Confira os endereços e tente novamente."));
         return false;
     } finally {
         document.getElementById('areaCalculando').classList.add('escondido');
@@ -1108,6 +1165,7 @@ async function calcular(automatico = false) {
 
 function gerarPedido() {
     if (!verificarNavegadorApp()) return;
+    if (!validarFormularioPedido() || !validarCaixinha()) return;
     if (!dadosPedidoAtual) {
         alert("⚠️ Toque em CALCULAR VALOR TOTAL e aguarde o resumo aparecer.");
         return;
