@@ -933,50 +933,108 @@ function iniciarGoogle() {
     }
 }
 
-function geocodificarEndereco(endereco, identificacao) {
-    return new Promise((resolve, reject) => {
-        const geocoder = new google.maps.Geocoder();
-        const enderecoOriginal = limparParaMapa(endereco);
-        const consulta = enderecoOriginal + ', Juiz de Fora - MG, Brasil';
-        const consultaNormalizada = normalizarEnderecoParaBusca(enderecoOriginal) + ', Juiz de Fora - MG, Brasil';
+function distanciaEdicaoTexto(a, b) {
+    a = normalizarEnderecoParaBusca(a).replace(/[^a-z0-9]/g, '');
+    b = normalizarEnderecoParaBusca(b).replace(/[^a-z0-9]/g, '');
+    if (a === b) return 0;
+    if (Math.abs(a.length - b.length) > 3) return 4;
+    let anterior = Array.from({length: b.length + 1}, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+        const atual = [i];
+        for (let j = 1; j <= b.length; j++) {
+            atual[j] = Math.min(atual[j - 1] + 1, anterior[j] + 1, anterior[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        }
+        anterior = atual;
+    }
+    return anterior[b.length];
+}
 
-        const consultar = (texto, segundaTentativa = false) => {
-            geocoder.geocode({ address: texto, componentRestrictions: { country: 'BR' } }, (resultados, status) => {
-                if ((status !== 'OK' || !resultados || !resultados.length) && !segundaTentativa && consultaNormalizada !== consulta) {
-                    consultar(consultaNormalizada, true);
-                    return;
-                }
-                if (status !== 'OK' || !resultados || !resultados.length) {
-                    reject(new Error('Não foi possível localizar o endereço de ' + identificacao + '. Confira o nome da rua, número e bairro e informe o endereço completo.'));
-                    return;
-                }
-                const resultado = resultados.find(item =>
-                    item.types.includes('street_address') || item.types.includes('premise') ||
-                    item.types.includes('subpremise')
-                ) || resultados[0];
-                const componentes = resultado.address_components || [];
-                const temRua = componentes.some(item => item.types.includes('route'));
-                const cidade = componentes.find(item =>
-                    item.types.includes('locality') || item.types.includes('administrative_area_level_2')
-                );
-                const cidadeCorreta = cidade && normalizarEnderecoParaBusca(cidade.long_name) === 'juiz de fora';
-                const temNumero = componentes.some(item => item.types.includes('street_number'));
-                const estadoCorreto = componentes.some(item =>
-                    item.types.includes('administrative_area_level_1') && item.short_name === 'MG'
-                );
-                if (!temRua || !temNumero || !cidadeCorreta || !estadoCorreto || resultado.partial_match) {
-                    reject(new Error('O Google Maps não conseguiu confirmar a rua, o número e a localidade de Juiz de Fora no endereço de ' + identificacao + '. Confira o endereço completo e tente novamente.'));
-                    return;
-                }
-                resolve({
-                    endereco: resultado.formatted_address,
-                    rua: (componentes.find(item => item.types.includes('route')) || {}).long_name || '',
-                    parcial: Boolean(resultado.partial_match)
-                });
-            });
-        };
-        consultar(consulta);
+function numeroDoEndereco(endereco) {
+    const m = String(endereco || '').match(/(?:,|\s)\s*(\d+[A-Za-z]?(?:\/[\w-]+)?)(?=\s*(?:,|$|\s))/);
+    return m ? m[1] : '';
+}
+
+function consultarGeocoderComRetry(geocoder, request, tentativa = 0) {
+    return new Promise((resolve, reject) => {
+        geocoder.geocode(request, (resultados, status) => {
+            const temporarios = ['UNKNOWN_ERROR', 'ERROR', 'OVER_QUERY_LIMIT'];
+            if (temporarios.includes(status) && tentativa < 2) {
+                setTimeout(() => consultarGeocoderComRetry(geocoder, request, tentativa + 1).then(resolve).catch(reject), 700 * (tentativa + 1));
+                return;
+            }
+            resolve({resultados: resultados || [], status});
+        });
     });
+}
+
+async function geocodificarEndereco(endereco, identificacao) {
+    const geocoder = new google.maps.Geocoder();
+    const enderecoOriginal = limparParaMapa(endereco);
+    const consulta = enderecoOriginal + ', Juiz de Fora - MG, Brasil';
+    const consultaNormalizada = normalizarEnderecoParaBusca(enderecoOriginal) + ', Juiz de Fora - MG, Brasil';
+    const numeroInformado = numeroDoEndereco(enderecoOriginal);
+    const consultas = [consulta];
+    if (consultaNormalizada !== consulta) consultas.push(consultaNormalizada);
+
+    let resposta = null;
+    for (const texto of consultas) {
+        resposta = await consultarGeocoderComRetry(geocoder, {address: texto, componentRestrictions: {country: 'BR'}});
+        if (resposta.status === 'OK' && resposta.resultados.length) break;
+    }
+
+    // Se o endereço completo não for encontrado, procura a rua/bairro sem o número.
+    // O número original permanece no endereço usado para calcular a rota.
+    let buscaSemNumero = false;
+    if (resposta.status !== 'OK' || !resposta.resultados.length) {
+        const semNumero = enderecoOriginal.replace(/(?:,|\s)\s*\d+[A-Za-z]?(?:\/[\w-]+)?(?=\s*(?:,|$|\s))/g, ' ').replace(/\s+/g, ' ').trim();
+        if (semNumero && semNumero !== enderecoOriginal) {
+            resposta = await consultarGeocoderComRetry(geocoder, {address: semNumero + ', Juiz de Fora - MG, Brasil', componentRestrictions: {country: 'BR'}});
+            buscaSemNumero = true;
+        }
+    }
+
+    if (resposta.status !== 'OK' || !resposta.resultados.length) {
+        throw new Error('Não foi possível localizar uma rua compatível em Juiz de Fora para o endereço de ' + identificacao + '. Confira o nome da rua e o bairro. Você pode tentar novamente sem precisar fechar a página.');
+    }
+
+    const resultado = resposta.resultados.find(item =>
+        item.types.includes('street_address') || item.types.includes('premise') || item.types.includes('subpremise')
+    ) || resposta.resultados.find(item => item.types.includes('route')) || resposta.resultados[0];
+    const componentes = resultado.address_components || [];
+    const ruaComponente = componentes.find(item => item.types.includes('route'));
+    const temRua = Boolean(ruaComponente);
+    const cidade = componentes.find(item => item.types.includes('locality') || item.types.includes('administrative_area_level_2'));
+    const cidadeCorreta = cidade && normalizarEnderecoParaBusca(cidade.long_name) === 'juiz de fora';
+    const estadoCorreto = componentes.some(item => item.types.includes('administrative_area_level_1') && item.short_name === 'MG');
+    if (!temRua || !cidadeCorreta || !estadoCorreto) {
+        throw new Error('O endereço não foi confirmado em Juiz de Fora-MG. Confira a rua e o bairro para evitar localizar uma rua homônima em outra cidade.');
+    }
+
+    const ruaEncontrada = ruaComponente.long_name;
+    const textoRuaDigitada = enderecoOriginal.split(',')[0].replace(/^\s*(rua|r\.?|avenida|av\.?|travessa|tv\.?)\s+/i, '').trim();
+    const textoRuaEncontrada = ruaEncontrada.replace(/^\s*(rua|r\.?|avenida|av\.?|travessa|tv\.?)\s+/i, '').trim();
+    const grafiaDiferente = distanciaEdicaoTexto(textoRuaDigitada, textoRuaEncontrada) > 0;
+    const semNumeroConfirmado = numeroInformado && !componentes.some(item => item.types.includes('street_number'));
+    const precisaConfirmar = Boolean(resultado.partial_match || buscaSemNumero || grafiaDiferente || semNumeroConfirmado);
+
+    if (precisaConfirmar) {
+        const motivo = semNumeroConfirmado
+            ? 'O Google localizou a rua, mas não confirmou o número ' + numeroInformado + '.'
+            : 'Encontramos uma rua com nome semelhante ao digitado.';
+        const confirmacao = window.confirm(motivo + '\n\nEndereço encontrado: ' + resultado.formatted_address +
+            '\n\nSe a rua e o bairro estiverem corretos, toque em OK para continuar. O número digitado será mantido como referência quando não for confirmado pelo mapa.');
+        if (!confirmacao) throw new Error('Endereço não confirmado. Revise a grafia ou informe outro endereço.');
+    }
+
+    const enderecoParaRota = semNumeroConfirmado || buscaSemNumero
+        ? enderecoOriginal + ', Juiz de Fora - MG, Brasil'
+        : resultado.formatted_address;
+    return {
+        endereco: enderecoParaRota,
+        rua: ruaEncontrada,
+        parcial: Boolean(resultado.partial_match),
+        numeroConfirmado: !semNumeroConfirmado
+    };
 }
 
 // ✅ SEMPRE MOSTRA TELA DE LOGIN AO CLICAR NO PAINEL
