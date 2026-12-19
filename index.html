@@ -967,73 +967,107 @@ function consultarGeocoderComRetry(geocoder, request, tentativa = 0) {
     });
 }
 
+function obterSugestoesEndereco(endereco) {
+    return new Promise(resolve => {
+        if (!google.maps.places || !google.maps.places.AutocompleteService) {
+            resolve([]);
+            return;
+        }
+        const service = new google.maps.places.AutocompleteService();
+        const centroJF = new google.maps.LatLng(-21.7624, -43.3434);
+        service.getPlacePredictions({
+            input: endereco + ', Juiz de Fora, MG, Brasil',
+            componentRestrictions: {country: 'br'},
+            locationBias: {center: centroJF, radius: 30000}
+        }, (predictions, status) => {
+            resolve(status === google.maps.places.PlacesServiceStatus.OK ? (predictions || []) : []);
+        });
+    });
+}
+
 async function geocodificarEndereco(endereco, identificacao) {
     const geocoder = new google.maps.Geocoder();
     const enderecoOriginal = limparParaMapa(endereco);
-    const consulta = enderecoOriginal + ', Juiz de Fora - MG, Brasil';
-    const consultaNormalizada = normalizarEnderecoParaBusca(enderecoOriginal) + ', Juiz de Fora - MG, Brasil';
     const numeroInformado = numeroDoEndereco(enderecoOriginal);
-    const consultas = [consulta];
-    if (consultaNormalizada !== consulta) consultas.push(consultaNormalizada);
-
-    let resposta = null;
-    for (const texto of consultas) {
-        resposta = await consultarGeocoderComRetry(geocoder, {address: texto, componentRestrictions: {country: 'BR'}});
+    const cidadeUF = ', Juiz de Fora - MG, Brasil';
+    const semNumero = enderecoOriginal.replace(/(?:,|\s)\s*\d+[A-Za-z]?(?:\/[\w-]+)?(?=\s*(?:,|$|\s))/g, ' ').replace(/\s+/g, ' ').trim();
+    const consultas = [
+        enderecoOriginal + cidadeUF,
+        normalizarEnderecoParaBusca(enderecoOriginal) + cidadeUF
+    ];
+    let resposta = {resultados: [], status: 'ZERO_RESULTS'};
+    for (const texto of [...new Set(consultas)]) {
+        resposta = await consultarGeocoderComRetry(geocoder, {
+            address: texto,
+            componentRestrictions: {country: 'BR'}
+        });
         if (resposta.status === 'OK' && resposta.resultados.length) break;
     }
 
-    // Se o endereço completo não for encontrado, procura a rua/bairro sem o número.
-    // O número original permanece no endereço usado para calcular a rota.
     let buscaSemNumero = false;
     if (resposta.status !== 'OK' || !resposta.resultados.length) {
-        const semNumero = enderecoOriginal.replace(/(?:,|\s)\s*\d+[A-Za-z]?(?:\/[\w-]+)?(?=\s*(?:,|$|\s))/g, ' ').replace(/\s+/g, ' ').trim();
         if (semNumero && semNumero !== enderecoOriginal) {
-            resposta = await consultarGeocoderComRetry(geocoder, {address: semNumero + ', Juiz de Fora - MG, Brasil', componentRestrictions: {country: 'BR'}});
+            resposta = await consultarGeocoderComRetry(geocoder, {
+                address: semNumero + cidadeUF,
+                componentRestrictions: {country: 'BR'}
+            });
             buscaSemNumero = true;
         }
     }
 
+    // Places faz uma segunda busca tolerante a erros de digitação, abreviações
+    // e pequenas diferenças na grafia quando o Geocoder não encontra o endereço.
+    let sugestaoPlaces = false;
     if (resposta.status !== 'OK' || !resposta.resultados.length) {
-        throw new Error('Não foi possível localizar uma rua compatível em Juiz de Fora para o endereço de ' + identificacao + '. Confira o nome da rua e o bairro. Você pode tentar novamente sem precisar fechar a página.');
+        const sugestoes = await obterSugestoesEndereco(semNumero || enderecoOriginal);
+        const candidatasJF = sugestoes.filter(p =>
+            normalizarEnderecoParaBusca(p.description).includes('juiz de fora')
+        );
+        if (candidatasJF.length) {
+            const melhor = candidatasJF[0];
+            resposta = await consultarGeocoderComRetry(geocoder, {placeId: melhor.place_id});
+            sugestaoPlaces = true;
+        }
+    }
+
+    if (resposta.status !== 'OK' || !resposta.resultados.length) {
+        throw new Error('Não conseguimos localizar esse endereço em Juiz de Fora. Confira se o nome da rua e o bairro estão corretos e tente novamente. Pequenas diferenças de escrita são aceitas.');
     }
 
     const resultado = resposta.resultados.find(item =>
-        item.types.includes('street_address') || item.types.includes('premise') || item.types.includes('subpremise')
+        item.types.includes('street_address') || item.types.includes('premise') ||
+        item.types.includes('subpremise')
     ) || resposta.resultados.find(item => item.types.includes('route')) || resposta.resultados[0];
+
     const componentes = resultado.address_components || [];
     const ruaComponente = componentes.find(item => item.types.includes('route'));
-    const temRua = Boolean(ruaComponente);
-    const cidade = componentes.find(item => item.types.includes('locality') || item.types.includes('administrative_area_level_2'));
+    const cidade = componentes.find(item =>
+        item.types.includes('locality') || item.types.includes('administrative_area_level_2')
+    );
     const cidadeCorreta = cidade && normalizarEnderecoParaBusca(cidade.long_name) === 'juiz de fora';
-    const estadoCorreto = componentes.some(item => item.types.includes('administrative_area_level_1') && item.short_name === 'MG');
-    if (!temRua || !cidadeCorreta || !estadoCorreto) {
-        throw new Error('O endereço não foi confirmado em Juiz de Fora-MG. Confira a rua e o bairro para evitar localizar uma rua homônima em outra cidade.');
+    const estadoCorreto = componentes.some(item =>
+        item.types.includes('administrative_area_level_1') && item.short_name === 'MG'
+    );
+
+    // Nunca aceitar resultado de outra cidade ou estado.
+    if (!ruaComponente || !cidadeCorreta || !estadoCorreto) {
+        throw new Error('Não encontramos uma correspondência segura para esse endereço em Juiz de Fora-MG. Confira o bairro e tente novamente.');
     }
 
-    const ruaEncontrada = ruaComponente.long_name;
-    const textoRuaDigitada = enderecoOriginal.split(',')[0].replace(/^\s*(rua|r\.?|avenida|av\.?|travessa|tv\.?)\s+/i, '').trim();
-    const textoRuaEncontrada = ruaEncontrada.replace(/^\s*(rua|r\.?|avenida|av\.?|travessa|tv\.?)\s+/i, '').trim();
-    const grafiaDiferente = distanciaEdicaoTexto(textoRuaDigitada, textoRuaEncontrada) > 0;
-    const semNumeroConfirmado = numeroInformado && !componentes.some(item => item.types.includes('street_number'));
-    const precisaConfirmar = Boolean(resultado.partial_match || buscaSemNumero || grafiaDiferente || semNumeroConfirmado);
-
-    if (precisaConfirmar) {
-        const motivo = semNumeroConfirmado
-            ? 'O Google localizou a rua, mas não confirmou o número ' + numeroInformado + '.'
-            : 'Encontramos uma rua com nome semelhante ao digitado.';
-        const confirmacao = window.confirm(motivo + '\n\nEndereço encontrado: ' + resultado.formatted_address +
-            '\n\nSe a rua e o bairro estiverem corretos, toque em OK para continuar. O número digitado será mantido como referência quando não for confirmado pelo mapa.');
-        if (!confirmacao) throw new Error('Endereço não confirmado. Revise a grafia ou informe outro endereço.');
-    }
-
-    const enderecoParaRota = semNumeroConfirmado || buscaSemNumero
-        ? enderecoOriginal + ', Juiz de Fora - MG, Brasil'
+    const temNumeroConfirmado = componentes.some(item => item.types.includes('street_number'));
+    const numeroNaoConfirmado = Boolean(numeroInformado && !temNumeroConfirmado);
+    const enderecoParaRota = numeroNaoConfirmado || buscaSemNumero
+        ? enderecoOriginal + cidadeUF
         : resultado.formatted_address;
+
+    // Não pedir confirmação quando a busca encontrou uma correspondência válida
+    // dentro de Juiz de Fora. Preservar o número digitado se o mapa não o confirmou.
     return {
         endereco: enderecoParaRota,
-        rua: ruaEncontrada,
+        rua: ruaComponente.long_name,
         parcial: Boolean(resultado.partial_match),
-        numeroConfirmado: !semNumeroConfirmado
+        numeroConfirmado: !numeroNaoConfirmado,
+        correspondenciaAproximada: Boolean(resultado.partial_match || sugestaoPlaces)
     };
 }
 
