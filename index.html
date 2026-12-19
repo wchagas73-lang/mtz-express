@@ -356,12 +356,10 @@
                     <div class="caixa-texto-copia" id="caixaCopia">
                         <strong>📋 PEDIDO PRONTO:</strong>
                         <textarea id="textoPedidoCompleto" class="texto-copia" readonly></textarea>
-                        
+                        <button class="btn-copiar" id="btnCopiarPedido" onclick="copiarTextoPedido()">📋 COPIAR PEDIDO MANUALMENTE</button>
+                        <p id="msgCopiaSucesso" class="sucesso-copia escondido">✅ COPIADO COM SUCESSO!</p>
                         <div id="acoesPedidoGerado" class="escondido">
-                            <button class="btn-whatsapp" id="btnAbrirWhatsApp" onclick="abrirWhatsAppDireto()">💬 ABRIR WHATSAPP ✅</button>
-                            <p style="font-size:13px; color:var(--primaria); margin:8px 0;">👉 O texto já aparece lá dentro! É só enviar!</p>
-                            <button class="btn-copiar" onclick="copiarTextoPedido()">📋 COPIAR (se preferir)</button>
-                            <p id="msgCopiaSucesso" class="sucesso-copia escondido">✅ COPIADO COM SUCESSO!</p>
+                            <p style="font-size:13px; color:var(--primaria); margin:8px 0;">O pedido foi preparado para abrir no WhatsApp. Se preferir, copie o texto acima e cole manualmente.</p>
                         </div>
                     </div>
 
@@ -501,6 +499,7 @@ const NUMERO_WHATSAPP = "5532999953215";
 let googleCarregado = false;
 let servicoDistancia = null;
 let dadosPedidoAtual = null;
+let pedidoEmProcessamento = false;
 let temporizadorCalculoAutomatico = null;
 let calculoAutomaticoEmAndamento = false;
 let calculoManualAguardandoGoogle = false;
@@ -839,31 +838,35 @@ ${pedido.quemPaga === 'lojista' ? '' : ['▫️ Chave Pix: (32) 9 9995-3215 — 
 }
 
 async function copiarTextoPedido() {
-    if (!textoPedidoGerado) { alert("⚠️ Gere o pedido primeiro!"); return; }
+    const texto = textoPedidoGerado || document.getElementById('textoPedidoCompleto').value;
+    if (!texto) { alert("⚠️ Calcule o valor total primeiro!"); return; }
     let ok = false;
-    try { await navigator.clipboard.writeText(textoPedidoGerado); ok = true; }
+    try { await navigator.clipboard.writeText(texto); ok = true; }
     catch {
         const ta = document.getElementById('textoPedidoCompleto');
-        ta.select(); ta.setSelectionRange(0, 99999);
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, ta.value.length);
         ok = document.execCommand('copy');
     }
     if (ok) {
         document.getElementById('msgCopiaSucesso').classList.remove('escondido');
         setTimeout(()=>document.getElementById('msgCopiaSucesso').classList.add('escondido'), 3000);
-    } else alert("⚠️ Copie manualmente o texto.");
+    } else {
+        const ta = document.getElementById('textoPedidoCompleto');
+        ta.focus();
+        ta.select();
+        alert("Selecione o texto do pedido, copie e cole manualmente no WhatsApp.");
+    }
 }
 
-function abrirWhatsAppDireto(janelaPreaberta = null) {
-    if (!textoPedidoGerado) { 
-        if (janelaPreaberta && !janelaPreaberta.closed) janelaPreaberta.close();
-        alert("⚠️ Calcule e gere o pedido primeiro!"); 
-        return; 
+function abrirWhatsAppDireto() {
+    if (!textoPedidoGerado) {
+        alert("⚠️ Calcule e gere o pedido primeiro!");
+        return;
     }
     const urlWhatsApp = 'https://wa.me/' + NUMERO_WHATSAPP + '?text=' + encodeURIComponent(textoPedidoGerado);
-    // Navega diretamente a partir do toque do usuário, evitando aba about:blank
-    // que pode permanecer branca ou ser bloqueada no navegador do celular.
-    window.location.href = urlWhatsApp;
-
+    window.location.assign(urlWhatsApp);
 }
 
 function verificarNavegadorApp() {
@@ -1149,8 +1152,8 @@ async function calcular(automatico = false) {
             
             document.getElementById('valTotal').textContent = `R$ ${valorFinal.toFixed(2).replace('.', ',')}`;
             // Mostra também o resumo textual completo, sem registrar o pedido ainda.
-            textoPedidoGerado = '';
-            document.getElementById('textoPedidoCompleto').value = montarPedidoCompleto(dadosPedidoAtual);
+            textoPedidoGerado = montarPedidoCompleto(dadosPedidoAtual);
+            document.getElementById('textoPedidoCompleto').value = textoPedidoGerado;
             document.getElementById('caixaCopia').classList.remove('escondido');
             document.getElementById('acoesPedidoGerado').classList.add('escondido');
             document.getElementById('resumoPedido').classList.remove('escondido');
@@ -1174,13 +1177,19 @@ async function calcular(automatico = false) {
 }
 
 function gerarPedido() {
+    if (pedidoEmProcessamento) return;
     if (!verificarNavegadorApp()) return;
     if (!validarFormularioPedido() || !validarCaixinha()) return;
     if (!dadosPedidoAtual) {
         alert("⚠️ Toque em CALCULAR VALOR TOTAL e aguarde o resumo aparecer.");
         return;
     }
-    if (!validarCaixinha()) return;
+
+    const botaoGerar = document.getElementById('btnGerarPedido');
+    pedidoEmProcessamento = true;
+    botaoGerar.disabled = true;
+    botaoGerar.textContent = 'ABRINDO WHATSAPP...';
+
     const nomeLoja = document.getElementById('nomeLoja').value.trim();
     const endLoja = document.getElementById('endLoja').value.trim();
     const nomeDest = document.getElementById('nomeDest').value.trim();
@@ -1188,29 +1197,37 @@ function gerarPedido() {
     const contatoDest = document.getElementById('contatoDest').value.trim();
 
     if (!nomeLoja || !endLoja || !nomeDest || !endDest || !contatoDest) {
+        pedidoEmProcessamento = false;
+        botaoGerar.disabled = false;
+        botaoGerar.textContent = '✅ GERAR PEDIDO';
         alert("⚠️ Preencha o nome, endereço completo e telefone do destinatário, além dos dados obrigatórios da origem.");
         return;
     }
-    
-    if (!dadosPedidoAtual) {
-        alert("⚠️ Não foi possível calcular o valor da entrega. Confira os endereços e tente novamente.");
+
+    const retornoEl = document.querySelector('input[name="retorno"]:checked');
+    const quemPagaEl = document.querySelector('input[name="quemPaga"]:checked');
+    const caixinhaEl = document.querySelector('input[name="caixinhaNatal"]:checked');
+    if (!retornoEl || !quemPagaEl || !caixinhaEl) {
+        pedidoEmProcessamento = false;
+        botaoGerar.disabled = false;
+        botaoGerar.textContent = '✅ GERAR PEDIDO';
+        alert("⚠️ Confira as opções de retorno, pagamento e Caixinha de Natal.");
         return;
     }
 
-    const retorno = document.querySelector('input[name="retorno"]:checked').value;
-    const quemPaga = document.querySelector('input[name="quemPaga"]:checked').value;
-    const caixinhaNatal = document.querySelector('input[name="caixinhaNatal"]:checked').value;
+    const retorno = retornoEl.value;
+    const quemPaga = quemPagaEl.value;
+    const caixinhaNatal = caixinhaEl.value;
     const valorCaixinha = caixinhaNatal === 'sim' ? parseFloat(document.getElementById('valorCaixinha').value) || 0 : 0;
     const refDest = document.getElementById('refDest').value.trim();
     const contatoLoja = document.getElementById('contatoLoja').value.trim();
-    
     const valorFinal = dadosPedidoAtual.valorFinal;
-    
+
     const agora = new Date();
     const data = `${agora.getDate().toString().padStart(2,'0')}/${(agora.getMonth()+1).toString().padStart(2,'0')}/${agora.getFullYear()}`;
     const hora = `${agora.getHours().toString().padStart(2,'0')}:${agora.getMinutes().toString().padStart(2,'0')}`;
-    const idPedido = `${agora.getFullYear()}${(agora.getMonth()+1)}${agora.getDate()}-${agora.getHours()}${agora.getMinutes()}${agora.getSeconds()}`;
-    
+    const idPedido = `${agora.getFullYear()}${(agora.getMonth()+1).toString().padStart(2,'0')}${agora.getDate().toString().padStart(2,'0')}-${agora.getHours().toString().padStart(2,'0')}${agora.getMinutes().toString().padStart(2,'0')}${agora.getSeconds().toString().padStart(2,'0')}${agora.getMilliseconds().toString().padStart(3,'0')}`;
+
     const pedido = {
         id: idPedido,
         nomeLoja, endLoja, contatoLoja,
@@ -1224,32 +1241,46 @@ function gerarPedido() {
         status: 'pendente',
         origem: detectarOrigem()
     };
-    
+
     textoPedidoGerado = montarPedidoCompleto(pedido);
     document.getElementById('textoPedidoCompleto').value = textoPedidoGerado;
     document.getElementById('acoesPedidoGerado').classList.remove('escondido');
-    
-    // O pedido atual já guarda sua própria escolha e contribuição.
-    // Limpa a Caixinha no formulário para exigir uma nova escolha no próximo pedido.
-    document.querySelectorAll('input[name="caixinhaNatal"]').forEach(radio => { radio.checked = false; });
-    document.getElementById('valorCaixinha').value = '';
-    document.getElementById('valorCaixinha').style.display = 'none';
-    document.getElementById('labelSimNatal').classList.remove('selecionado-sim');
-    document.getElementById('labelNaoNatal').classList.remove('selecionado-nao');
-    document.getElementById('avisoEscolhaNatal').textContent = '⚠️ Por favor, escolha se deseja contribuir com a Caixinha de Natal: Sim ou Não.';
-    document.getElementById('avisoEscolhaNatal').style.display = 'none';
-    document.getElementById('caixinhaNatalBloco').classList.remove('erro-preenchimento');
-    
     document.getElementById('caixaCopia').classList.remove('escondido');
-    
+
+    // A gravação termina antes da navegação, evitando perder o pedido no painel.
+    // O bloqueio do botão impede cliques repetidos e pedidos duplicados.
+    const abrirDestinoWhatsApp = () => {
+        const urlWhatsApp = 'https://wa.me/' + NUMERO_WHATSAPP + '?text=' + encodeURIComponent(textoPedidoGerado);
+        window.location.assign(urlWhatsApp);
+    };
+
     referenciaPedidos.child(idPedido).set(pedido)
-        .then(() => console.log('✅ Pedido salvo:', idPedido))
-        .catch(e => console.error('❌ Erro ao salvar:', e));
-    
-    // O cliente revisa o resumo e escolhe quando abrir o WhatsApp.
+        .then(() => {
+            // Exige uma nova escolha de Caixinha somente para o próximo pedido.
+            document.querySelectorAll('input[name="caixinhaNatal"]').forEach(radio => { radio.checked = false; });
+            document.getElementById('valorCaixinha').value = '';
+            document.getElementById('valorCaixinha').style.display = 'none';
+            document.getElementById('labelSimNatal').classList.remove('selecionado-sim');
+            document.getElementById('labelNaoNatal').classList.remove('selecionado-nao');
+            document.getElementById('avisoEscolhaNatal').textContent = '⚠️ Por favor, escolha se deseja contribuir com a Caixinha de Natal: Sim ou Não.';
+            document.getElementById('avisoEscolhaNatal').style.display = 'none';
+            document.getElementById('caixinhaNatalBloco').classList.remove('erro-preenchimento');
+            abrirDestinoWhatsApp();
+        })
+        .catch(erro => {
+            console.error('Erro ao salvar pedido antes de abrir WhatsApp:', erro);
+            alert('Não foi possível registrar o pedido no painel. O texto continua disponível para cópia manual.');
+            pedidoEmProcessamento = false;
+            botaoGerar.disabled = false;
+            botaoGerar.textContent = '✅ GERAR PEDIDO';
+        });
 }
 
 function refazerPedido() {
+    pedidoEmProcessamento = false;
+    const botaoGerar = document.getElementById('btnGerarPedido');
+    botaoGerar.disabled = false;
+    botaoGerar.textContent = '✅ GERAR PEDIDO';
     document.getElementById('nomeLoja').value = '';
     document.getElementById('contatoLoja').value = '';
     document.getElementById('endLoja').value = '';
