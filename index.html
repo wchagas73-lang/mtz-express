@@ -1094,6 +1094,12 @@ async function calcular(automatico = false) {
             destinations: [destinoCompleto],
             travelMode: google.maps.TravelMode.DRIVING,
             unitSystem: google.maps.UnitSystem.METRIC,
+            // Usa o trânsito atual para priorizar vias com circulação e recalcular
+            // o percurso quando houver condições viárias reportadas pelo Google.
+            drivingOptions: {
+                departureTime: new Date(),
+                trafficModel: google.maps.TrafficModel.BEST_GUESS
+            },
             avoidHighways: false
         });
         
