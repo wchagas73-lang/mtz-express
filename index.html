@@ -971,7 +971,6 @@ function geocodificarEndereco(endereco, identificacao) {
                 resolve({
                     endereco: resultado.formatted_address,
                     rua: (componentes.find(item => item.types.includes('route')) || {}).long_name || '',
-                    localizacao: resultado.geometry.location,
                     parcial: Boolean(resultado.partial_match)
                 });
             });
@@ -1090,46 +1089,22 @@ async function calcular(automatico = false) {
         const origemCompleta = origemValidada.endereco;
         const destinoCompleto = destinoValidado.endereco;
 
-        // Consulta as rotas alternativas do Google entre os pontos geográficos
-        // confirmados pelo geocodificador. A cobrança usa a maior rota válida
-        // retornada pelo Google para evitar subestimar a distância e o valor.
-        const servicoRotas = new google.maps.DirectionsService();
-        const respostaRotas = await new Promise((resolve, reject) => {
-            servicoRotas.route({
-                origin: origemValidada.localizacao,
-                destination: destinoValidado.localizacao,
-                travelMode: google.maps.TravelMode.DRIVING,
-                provideRouteAlternatives: true,
-                drivingOptions: {
-                    departureTime: new Date(),
-                    trafficModel: google.maps.TrafficModel.BEST_GUESS
-                },
-                avoidHighways: false
-            }, (resultado, status) => {
-                if (status === 'OK' && resultado && resultado.routes && resultado.routes.length) {
-                    resolve(resultado);
-                } else {
-                    reject(new Error('O Google Maps não encontrou uma rota de carro válida (' + status + '). Tente novamente ou confira os endereços.'));
-                }
-            });
+        const resposta = await servicoDistancia.getDistanceMatrix({
+            origins: [origemCompleta],
+            destinations: [destinoCompleto],
+            travelMode: google.maps.TravelMode.DRIVING,
+            unitSystem: google.maps.UnitSystem.METRIC,
+            // Mantém o cálculo por vias de carro com estimativa de trânsito atual.
+            drivingOptions: {
+                departureTime: new Date(),
+                trafficModel: google.maps.TrafficModel.BEST_GUESS
+            },
+            avoidHighways: false
         });
-
+        
         if (versaoDestaConsulta !== versaoCalculoPedido) return false;
-        if (respostaRotas.routes && respostaRotas.routes.length) {
-            const rotasValidas = respostaRotas.routes.map((rota, indice) => ({
-                indice,
-                metros: (rota.legs || []).reduce((total, trecho) =>
-                    total + (trecho.distance && Number.isFinite(trecho.distance.value) ? trecho.distance.value : 0), 0)
-            })).filter(rota => rota.metros > 0);
-
-            if (!rotasValidas.length) {
-                throw new Error('O Google Maps não informou a distância das rotas encontradas. Tente novamente.');
-            }
-
-            // Seleciona a alternativa mais longa entre as rotas válidas do Google.
-            const rotaSelecionada = rotasValidas.reduce((maior, rota) =>
-                rota.metros > maior.metros ? rota : maior, rotasValidas[0]);
-            const kmReal = rotaSelecionada.metros / 1000;
+        if (resposta.rows[0].elements[0].status === 'OK') {
+            const kmReal = resposta.rows[0].elements[0].distance.value / 1000;
             const kmArredondado = Math.ceil(kmReal);
             const valorBase = buscarValorPorKm(kmArredondado);
             const valorRetorno = retorno === 'sim' ? valorBase * 0.7 : 0;
