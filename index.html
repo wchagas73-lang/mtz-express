@@ -45,8 +45,8 @@
         label {display: block; margin: 18px 0 6px; font-weight: 700; font-size: 15px;}
         label span {color: var(--perigo);}
         label .opcional {color: var(--cinza); font-weight: 500;}
-        input, select {width: 100%; padding: 14px 16px; border: 2px solid var(--borda); border-radius: 16px; background: rgba(15,43,51,0.6); color: white; font-size: 16px; outline: none; transition: border 0.3s;}
-        input:focus, select:focus {border-color: var(--dourado); box-shadow: 0 0 0 4px rgba(255,215,0,0.2);}
+        input, select, textarea {width: 100%; padding: 14px 16px; border: 2px solid var(--borda); border-radius: 16px; background: rgba(15,43,51,0.6); color: white; font-size: 16px; outline: none; transition: border 0.3s;}
+        input:focus, select:focus, textarea:focus {border-color: var(--dourado); box-shadow: 0 0 0 4px rgba(255,215,0,0.2);}
         .linha-dupla {display: grid; grid-template-columns: 1fr 1fr; gap: 10px;}
         .opcoes-linha {display: flex; gap: 15px; align-items: center; margin: 10px 0; flex-wrap: wrap;}
         .opcao-radio {display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 10px 14px; border: 2px solid transparent; border-radius: 14px; transition: all 0.2s;}
@@ -140,10 +140,10 @@
         .titulo-bloco h4 {color: var(--azul); font-size: 18px;}
         .aviso-auto {font-size:13px; color:var(--primaria); margin-top:-5px; margin-bottom:8px;}
         .campo-com-microfone {display:flex; gap:8px; align-items:stretch;}
-        .campo-com-microfone input {width:0; flex:1 1 0%; min-width:0; padding-left:12px; padding-right:12px;}
+        .campo-com-microfone input, .campo-com-microfone textarea {width:0; flex:1 1 0%; min-width:0; padding-left:12px; padding-right:12px;}\n        .campo-com-microfone textarea {min-height:58px; line-height:1.45; resize:vertical; overflow-y:hidden; white-space:pre-wrap; overflow-wrap:anywhere;}
         .campo-com-microfone {width:100%; min-width:0;}
         .campo-com-microfone .btn-microfone {flex:0 0 50px; width:50px; min-width:50px; min-height:50px;}
-        @media (max-width:380px) {.campo-com-microfone {gap:6px;} .campo-com-microfone input {font-size:15px;}}
+        @media (max-width:380px) {.campo-com-microfone {gap:6px;} .campo-com-microfone input, .campo-com-microfone textarea {font-size:15px;}}
         .btn-microfone {width:54px; min-width:54px; border:2px solid var(--dourado); border-radius:14px; background:linear-gradient(135deg,#F59E0B,#D97706); color:#17212B; font-size:20px; cursor:pointer;}
         .btn-microfone.gravando {background:linear-gradient(135deg,#EF4444,#B91C1C); color:white; border-color:#FCA5A5; animation:pulsar-microfone 1s infinite;}
         @keyframes pulsar-microfone {50%{box-shadow:0 0 0 7px rgba(239,68,68,.18);}}
@@ -238,7 +238,7 @@
                     
                     <label>Endereço completo <span>*</span></label>
                     <div class="campo-com-microfone">
-                        <input type="text" id="endLoja" placeholder="Rua, número, bairro — Juiz de Fora-MG">
+                        <textarea id="endLoja" rows="2" placeholder="Rua, número, bairro — Juiz de Fora-MG"></textarea>
                         <button type="button" class="btn-microfone" aria-pressed="false" aria-label="Iniciar ditado por voz do endereço de origem" title="Falar endereço. Toque novamente para encerrar." onclick="iniciarDitadoEndereco('endLoja', this)"><i class="fa-solid fa-microphone"></i></button>
                     </div>
                     <p class="aviso-voz" id="statusVozEndLoja" aria-live="polite"></p>
@@ -262,7 +262,7 @@
                     
                     <label>Endereço completo <span>*</span></label>
                     <div class="campo-com-microfone">
-                        <input type="text" id="endDest" placeholder="Rua, número, apartamento, bairro — Juiz de Fora-MG">
+                        <textarea id="endDest" rows="2" placeholder="Rua, número, apartamento, bairro — Juiz de Fora-MG"></textarea>
                         <button type="button" class="btn-microfone" aria-pressed="false" aria-label="Iniciar ditado por voz do endereço de destino" title="Falar endereço. Toque novamente para encerrar." onclick="iniciarDitadoEndereco('endDest', this)"><i class="fa-solid fa-microphone"></i></button>
                     </div>
                     <p class="aviso-voz" id="statusVozEndDest" aria-live="polite"></p>
