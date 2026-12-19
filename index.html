@@ -357,11 +357,12 @@
                         <strong>📋 PEDIDO PRONTO:</strong>
                         <textarea id="textoPedidoCompleto" class="texto-copia" readonly></textarea>
                         
-                        <button class="btn-whatsapp" id="btnAbrirWhatsApp" onclick="abrirWhatsAppDireto()">💬 ABRIR WHATSAPP ✅</button>
-                        <p style="font-size:13px; color:var(--primaria); margin:8px 0;">👉 O texto já aparece lá dentro! É só enviar!</p>
-                        
-                        <button class="btn-copiar" onclick="copiarTextoPedido()">📋 COPIAR (se preferir)</button>
-                        <p id="msgCopiaSucesso" class="sucesso-copia escondido">✅ COPIADO COM SUCESSO!</p>
+                        <div id="acoesPedidoGerado" class="escondido">
+                            <button class="btn-whatsapp" id="btnAbrirWhatsApp" onclick="abrirWhatsAppDireto()">💬 ABRIR WHATSAPP ✅</button>
+                            <p style="font-size:13px; color:var(--primaria); margin:8px 0;">👉 O texto já aparece lá dentro! É só enviar!</p>
+                            <button class="btn-copiar" onclick="copiarTextoPedido()">📋 COPIAR (se preferir)</button>
+                            <p id="msgCopiaSucesso" class="sucesso-copia escondido">✅ COPIADO COM SUCESSO!</p>
+                        </div>
                     </div>
 
                     <div class="mensagem-parceria">
@@ -1047,10 +1048,8 @@ async function calcular(automatico = false) {
     if (calculoAutomaticoEmAndamento) return false;
     if (!validarFormularioPedido() || !validarCaixinha()) return false;
     if (!googleCarregado || !servicoDistancia) {
+        // Aguarda o serviço de rotas em segundo plano, sem exibir mensagem de carregamento.
         calculoManualAguardandoGoogle = true;
-        const area = document.getElementById('areaCalculando');
-        area.textContent = 'Carregando o serviço de mapas. O cálculo começará automaticamente assim que estiver pronto...';
-        area.classList.remove('escondido');
         return false;
     }
     
@@ -1149,6 +1148,11 @@ async function calcular(automatico = false) {
             }
             
             document.getElementById('valTotal').textContent = `R$ ${valorFinal.toFixed(2).replace('.', ',')}`;
+            // Mostra também o resumo textual completo, sem registrar o pedido ainda.
+            textoPedidoGerado = '';
+            document.getElementById('textoPedidoCompleto').value = montarPedidoCompleto(dadosPedidoAtual);
+            document.getElementById('caixaCopia').classList.remove('escondido');
+            document.getElementById('acoesPedidoGerado').classList.add('escondido');
             document.getElementById('resumoPedido').classList.remove('escondido');
             document.getElementById('resumoPedido').scrollIntoView({ behavior: 'smooth' });
             return true;
@@ -1223,6 +1227,7 @@ function gerarPedido() {
     
     textoPedidoGerado = montarPedidoCompleto(pedido);
     document.getElementById('textoPedidoCompleto').value = textoPedidoGerado;
+    document.getElementById('acoesPedidoGerado').classList.remove('escondido');
     
     // O pedido atual já guarda sua própria escolha e contribuição.
     // Limpa a Caixinha no formulário para exigir uma nova escolha no próximo pedido.
