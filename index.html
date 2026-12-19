@@ -1054,6 +1054,11 @@ async function calcular(automatico = false) {
     
     const retornoEl = document.querySelector('input[name="retorno"]:checked');
     const retorno = retornoEl ? retornoEl.value : 'nao';
+    const quemPagaEl = document.querySelector('input[name="quemPaga"]:checked');
+    if (!quemPagaEl) {
+        alert('Selecione quem vai pagar a entrega: Origem ou Destino.');
+        return false;
+    }
     calculoAutomaticoEmAndamento = true;
     const versaoDestaConsulta = versaoCalculoPedido;
     dadosPedidoAtual = null;
@@ -1104,7 +1109,7 @@ async function calcular(automatico = false) {
                 retorno,
                 caixinhaNatal: caixinhaEscolha,
                 valorCaixinha,
-                quemPaga: quemPaga.value,
+                quemPaga: quemPagaEl.value,
                 kmReal,
                 kmArredondado,
                 valorBase,
