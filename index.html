@@ -662,8 +662,15 @@ function agendarCalculoAutomatico() {
     clearTimeout(temporizadorCalculoAutomatico);
 }
 
+function ajustarAlturaEndereco(campo) {
+    if (!campo || !['endLoja', 'endDest'].includes(campo.id)) return;
+    campo.style.height = 'auto';
+    campo.style.height = Math.max(58, campo.scrollHeight) + 'px';
+}
+
 document.addEventListener('input', (evento) => {
     const campo = evento.target;
+    ajustarAlturaEndereco(campo);
     if (campo && ['contatoLoja', 'contatoDest'].includes(campo.id)) {
         const apenasNumeros = campo.value.replace(/\\D/g, '');
         if (campo.value !== apenasNumeros) campo.value = apenasNumeros;
@@ -1075,6 +1082,8 @@ async function calcular(automatico = false) {
         ]);
         document.getElementById('endLoja').value = origemValidada.endereco;
         document.getElementById('endDest').value = destinoValidado.endereco;
+        ajustarAlturaEndereco(document.getElementById('endLoja'));
+        ajustarAlturaEndereco(document.getElementById('endDest'));
         const origemCompleta = origemValidada.endereco;
         const destinoCompleto = destinoValidado.endereco;
 
