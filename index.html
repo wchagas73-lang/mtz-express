@@ -1252,13 +1252,51 @@ function gerarPedido() {
     document.getElementById('acoesPedidoGerado').classList.remove('escondido');
     document.getElementById('caixaCopia').classList.remove('escondido');
 
-    // A gravação termina antes da navegação, evitando perder o pedido no painel.
-    // O bloqueio do botão impede cliques repetidos e pedidos duplicados.
+    // Guarda o texto deste pedido antes de preparar o formulário para o próximo.
+    const mensagemPedido = textoPedidoGerado;
     let whatsappJaAberto = false;
+
+    const prepararProximoPedido = () => {
+        // Mantém a origem intacta e limpa somente os dados do destinatário.
+        ['nomeDest', 'contatoDest', 'endDest', 'refDest'].forEach(id => {
+            document.getElementById(id).value = '';
+        });
+        ['nomeDestVoz', 'contatoDestVoz', 'statusVozEndDest', 'refDestVoz'].forEach(id => {
+            const status = document.getElementById(id);
+            if (status) status.textContent = '';
+        });
+
+        // Cada novo pedido exige uma nova escolha para a Caixinha de Natal.
+        document.querySelectorAll('input[name="caixinhaNatal"]').forEach(radio => { radio.checked = false; });
+        document.getElementById('valorCaixinha').value = '';
+        document.getElementById('valorCaixinha').style.display = 'none';
+        document.getElementById('labelSimNatal').classList.remove('selecionado-sim');
+        document.getElementById('labelNaoNatal').classList.remove('selecionado-nao');
+        document.getElementById('avisoEscolhaNatal').textContent = '⚠️ Por favor, escolha se deseja contribuir com a Caixinha de Natal: Sim ou Não.';
+        document.getElementById('avisoEscolhaNatal').style.display = 'none';
+        document.getElementById('caixinhaNatalBloco').classList.remove('erro-preenchimento');
+
+        // Libera imediatamente o formulário para o próximo pedido, preservando a origem.
+        pedidoEmProcessamento = false;
+        const botaoGerar = document.getElementById('btnGerarPedido');
+        botaoGerar.disabled = false;
+        botaoGerar.textContent = '✅ GERAR PEDIDO';
+        document.getElementById('resumoPedido').classList.add('escondido');
+        document.getElementById('caixaCopia').classList.add('escondido');
+        document.getElementById('acoesPedidoGerado').classList.add('escondido');
+        document.getElementById('textoPedidoCompleto').value = '';
+        document.getElementById('avisoIphone').style.display = 'none';
+        invalidarCalculoPedido();
+        dadosPedidoAtual = null;
+        textoPedidoGerado = '';
+    };
+
     const abrirDestinoWhatsApp = () => {
         if (whatsappJaAberto) return;
         whatsappJaAberto = true;
-        const urlWhatsApp = 'https://wa.me/' + NUMERO_WHATSAPP + '?text=' + encodeURIComponent(textoPedidoGerado);
+        const urlWhatsApp = 'https://wa.me/' + NUMERO_WHATSAPP + '?text=' + encodeURIComponent(mensagemPedido);
+        // Deixa o formulário pronto antes de sair para o WhatsApp.
+        prepararProximoPedido();
         window.location.assign(urlWhatsApp);
     };
 
@@ -1267,15 +1305,6 @@ function gerarPedido() {
     referenciaPedidos.child(idPedido).set(pedido)
         .then(() => {
             clearTimeout(limiteGravacao);
-            // Exige uma nova escolha de Caixinha somente para o próximo pedido.
-            document.querySelectorAll('input[name="caixinhaNatal"]').forEach(radio => { radio.checked = false; });
-            document.getElementById('valorCaixinha').value = '';
-            document.getElementById('valorCaixinha').style.display = 'none';
-            document.getElementById('labelSimNatal').classList.remove('selecionado-sim');
-            document.getElementById('labelNaoNatal').classList.remove('selecionado-nao');
-            document.getElementById('avisoEscolhaNatal').textContent = '⚠️ Por favor, escolha se deseja contribuir com a Caixinha de Natal: Sim ou Não.';
-            document.getElementById('avisoEscolhaNatal').style.display = 'none';
-            document.getElementById('caixinhaNatalBloco').classList.remove('erro-preenchimento');
             abrirDestinoWhatsApp();
         })
         .catch(erro => {
