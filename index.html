@@ -1024,12 +1024,69 @@ function obterSugestoesEndereco(endereco) {
     });
 }
 
+async function obterDetalhesLugar(placeId) {
+    return new Promise(resolve => {
+        if (!google.maps.places || !google.maps.places.PlacesService) {
+            resolve(null);
+            return;
+        }
+        const mapaTemporario = document.createElement('div');
+        const service = new google.maps.places.PlacesService(mapaTemporario);
+        service.getDetails({
+            placeId,
+            fields: ['place_id', 'name', 'formatted_address', 'geometry', 'address_components', 'types']
+        }, (place, status) => {
+            resolve(status === google.maps.places.PlacesServiceStatus.OK ? place : null);
+        });
+    });
+}
+
+async function localizarEstabelecimentoDestino(endereco) {
+    const sugestoes = await obterSugestoesEndereco(endereco);
+    const candidatasJF = sugestoes.filter(p =>
+        normalizarEnderecoParaBusca(p.description).includes('juiz de fora')
+    );
+    if (!candidatasJF.length) return null;
+
+    const termo = normalizarEnderecoParaBusca(endereco);
+    const exatas = candidatasJF.filter(p =>
+        normalizarEnderecoParaBusca(p.structured_formatting?.main_text || p.description).includes(termo) ||
+        termo.includes(normalizarEnderecoParaBusca(p.structured_formatting?.main_text || p.description))
+    );
+    // Só seleciona automaticamente quando há uma correspondência claramente identificável.
+    const candidatas = exatas.length ? exatas : candidatasJF;
+    if (candidatas.length !== 1) {
+        throw new Error('Encontramos mais de um estabelecimento possível em Juiz de Fora. Informe também o bairro ou o endereço para identificar a unidade correta.');
+    }
+
+    const lugar = await obterDetalhesLugar(candidatas[0].place_id);
+    if (!lugar || !lugar.geometry || !lugar.geometry.location) return null;
+    const componentes = lugar.address_components || [];
+    const cidade = componentes.find(item =>
+        item.types.includes('locality') || item.types.includes('administrative_area_level_2')
+    );
+    const estadoCorreto = componentes.some(item =>
+        item.types.includes('administrative_area_level_1') && item.short_name === 'MG'
+    );
+    if (!cidade || normalizarEnderecoParaBusca(cidade.long_name) !== 'juiz de fora' || !estadoCorreto) {
+        throw new Error('O estabelecimento localizado não está confirmado em Juiz de Fora-MG. Confira a unidade e tente novamente.');
+    }
+    return {
+        endereco: lugar.formatted_address || candidatas[0].description,
+        rota: 'place_id:' + lugar.place_id,
+        rua: lugar.name || lugar.formatted_address || endereco,
+        parcial: false,
+        numeroConfirmado: true,
+        correspondenciaAproximada: false
+    };
+}
+
 async function geocodificarEndereco(endereco, identificacao) {
     const geocoder = new google.maps.Geocoder();
     const enderecoOriginal = limparParaMapa(endereco);
     const numeroInformado = numeroDoEndereco(enderecoOriginal);
     const cidadeUF = ', Juiz de Fora - MG, Brasil';
-    const semNumero = enderecoOriginal.replace(/(?:,|\s)\s*\d+[A-Za-z]?(?:\/[\w-]+)?(?=\s*(?:,|$|\s))/g, ' ').replace(/\s+/g, ' ').trim();
+    const semNumero = enderecoOriginal.replace(/(?:,|\\s)\\s*\\d+[A-Za-z]?(?:\\/[\\w-]+)?(?=\\s*(?:,|$|\\s))/g, ' ').replace(/\\s+/g, ' ').trim();
     const consultas = [
         enderecoOriginal + cidadeUF,
         normalizarEnderecoParaBusca(enderecoOriginal) + cidadeUF
@@ -1054,27 +1111,27 @@ async function geocodificarEndereco(endereco, identificacao) {
         }
     }
 
-    // Para o destino, nunca selecionar automaticamente a primeira sugestão do Places:
-    // isso pode apontar para outra unidade ou rua. A origem mantém o comportamento anterior.
-    let sugestaoPlaces = false;
-    if (identificacao !== 'destinatário' && (resposta.status !== 'OK' || !resposta.resultados.length)) {
-        const sugestoes = await obterSugestoesEndereco(semNumero || enderecoOriginal);
-        const candidatasJF = sugestoes.filter(p => normalizarEnderecoParaBusca(p.description).includes('juiz de fora'));
-        if (candidatasJF.length) {
-            resposta = await consultarGeocoderComRetry(geocoder, {placeId: candidatasJF[0].place_id});
-            sugestaoPlaces = true;
-        }
-    }
-
     if (resposta.status !== 'OK' || !resposta.resultados.length) {
-        throw new Error('Não conseguimos localizar esse endereço em Juiz de Fora. Confira se o nome da rua e o bairro estão corretos e tente novamente. Pequenas diferenças de escrita são aceitas.');
+        if (identificacao === 'destinatário') {
+            const estabelecimento = await localizarEstabelecimentoDestino(enderecoOriginal);
+            if (estabelecimento) return estabelecimento;
+        }
+        throw new Error('Não conseguimos localizar esse endereço em Juiz de Fora. Confira se o nome do local, a unidade e o bairro estão corretos e tente novamente.');
     }
 
     const resultado = identificacao === 'destinatário'
         ? resposta.resultados.find(item => item.types.includes('street_address') || item.types.includes('premise') || item.types.includes('subpremise'))
         : (resposta.resultados.find(item => item.types.includes('street_address') || item.types.includes('premise') || item.types.includes('subpremise')) || resposta.resultados.find(item => item.types.includes('route')) || resposta.resultados[0]);
-    if (!resultado || (identificacao === 'destinatário' && resultado.partial_match)) {
-        throw new Error('O Google Maps não encontrou uma correspondência exata e segura para esse destino. Nenhum valor foi calculado. Confira o nome ou informe o endereço completo, ou entre em contato com a MTZ Express.');
+
+    // Se o Geocoder encontrou um resultado, mas ele é um estabelecimento sem rua,
+    // tenta confirmar o local pelo Places antes de rejeitar o destino.
+    if (identificacao === 'destinatário' && (!resultado || resultado.partial_match)) {
+        const estabelecimento = await localizarEstabelecimentoDestino(enderecoOriginal);
+        if (estabelecimento) return estabelecimento;
+        throw new Error('O Google Maps encontrou uma referência, mas não conseguiu confirmar a unidade com segurança. Informe também o bairro ou o endereço completo.');
+    }
+    if (!resultado) {
+        throw new Error('Não encontramos uma correspondência segura para esse endereço em Juiz de Fora-MG. Confira o endereço e tente novamente.');
     }
 
     const componentes = resultado.address_components || [];
@@ -1088,7 +1145,7 @@ async function geocodificarEndereco(endereco, identificacao) {
     );
 
     // Nunca aceitar resultado de outra cidade ou estado.
-    if (!ruaComponente || !cidadeCorreta || !estadoCorreto) {
+    if (!cidadeCorreta || !estadoCorreto || (identificacao !== 'destinatário' && !ruaComponente)) {
         throw new Error('Não encontramos uma correspondência segura para esse endereço em Juiz de Fora-MG. Confira o bairro e tente novamente.');
     }
 
@@ -1102,10 +1159,11 @@ async function geocodificarEndereco(endereco, identificacao) {
         : (numeroNaoConfirmado || buscaSemNumero ? enderecoOriginal + cidadeUF : resultado.formatted_address);
     return {
         endereco: enderecoParaRota,
-        rua: ruaComponente.long_name,
+        rota: enderecoParaRota,
+        rua: ruaComponente ? ruaComponente.long_name : (resultado.name || enderecoParaRota),
         parcial: Boolean(resultado.partial_match),
         numeroConfirmado: !numeroInformado || temNumeroConfirmado,
-        correspondenciaAproximada: Boolean(resultado.partial_match || sugestaoPlaces)
+        correspondenciaAproximada: Boolean(resultado.partial_match)
     };
 }
 
@@ -1248,7 +1306,7 @@ async function calcular(automatico = false) {
 
         const resposta = await servicoDistancia.getDistanceMatrix({
             origins: [origemCompleta],
-            destinations: [destinoCompleto],
+            destinations: [destinoValidado.rota || destinoCompleto],
             travelMode: google.maps.TravelMode.DRIVING,
             unitSystem: google.maps.UnitSystem.METRIC,
             // Mantém o cálculo por vias de carro com estimativa de trânsito atual.
