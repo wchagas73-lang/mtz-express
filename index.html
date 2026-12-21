@@ -1068,17 +1068,28 @@ function pontuarNomeEstabelecimento(consulta, nomeLugar) {
 async function localizarEstabelecimentoDestino(endereco) {
     const centroJF = new google.maps.LatLng(-21.7624, -43.3434);
     const service = new google.maps.places.PlacesService(document.createElement('div'));
-    const [resultadosTexto, sugestoes] = await Promise.all([
+    const consultas = [...new Set([
+        String(endereco || '').trim(),
+        String(endereco || '').trim() + ', Juiz de Fora, MG, Brasil',
+        normalizarEnderecoParaBusca(endereco) + ', Juiz de Fora, MG, Brasil'
+    ].filter(Boolean))];
+
+    // Pesquisa o texto original e variações no Places. Isso evita depender de
+    // uma única interpretação do Autocomplete para nomes comerciais conhecidos.
+    const resultadosPorConsulta = await Promise.all(consultas.map(query =>
         new Promise(resolve => service.textSearch({
-            query: endereco + ', Juiz de Fora, MG, Brasil',
+            query,
             location: centroJF,
             radius: 30000
-        }, (results, status) => resolve(status === google.maps.places.PlacesServiceStatus.OK ? (results || []) : []))),
-        obterSugestoesEndereco(endereco)
-    ]);
-
+        }, (results, status) => resolve(
+            status === google.maps.places.PlacesServiceStatus.OK ? (results || []) : []
+        )))
+    ));
+    const sugestoes = await obterSugestoesEndereco(endereco);
     const candidatos = new Map();
-    resultadosTexto.forEach(item => { if (item.place_id) candidatos.set(item.place_id, item); });
+    resultadosPorConsulta.flat().forEach(item => {
+        if (item.place_id) candidatos.set(item.place_id, item);
+    });
     sugestoes.forEach(item => {
         if (item.place_id && !candidatos.has(item.place_id)) {
             candidatos.set(item.place_id, {
@@ -1090,13 +1101,24 @@ async function localizarEstabelecimentoDestino(endereco) {
     });
 
     const avaliados = [...candidatos.values()]
-        .map(item => ({item, score: pontuarNomeEstabelecimento(endereco, item.name || item.formatted_address || '')}))
-        .filter(item => item.score >= 0.66)
+        .map(item => ({
+            item,
+            score: Math.max(
+                pontuarNomeEstabelecimento(endereco, item.name || ''),
+                pontuarNomeEstabelecimento(endereco, item.formatted_address || ''),
+                pontuarNomeEstabelecimento(endereco, (item.name || '') + ' ' + (item.formatted_address || ''))
+            )
+        }))
+        .filter(item => item.score >= 0.50)
         .sort((a, b) => b.score - a.score);
 
     if (!avaliados.length) return null;
-    if (avaliados.length > 1 && avaliados[0].score - avaliados[1].score < 0.20) {
-        throw new Error('Mais de uma referência encontrada. Confira o nome do local e informe o bairro.');
+    // Só bloqueia quando há dois resultados realmente equivalentes. Se o
+    // primeiro corresponde claramente ao que foi digitado, usa essa unidade.
+    if (avaliados.length > 1 &&
+        avaliados[0].score - avaliados[1].score < 0.08 &&
+        avaliados[0].score < 0.90) {
+        throw new Error('Encontramos mais de um local parecido. Informe o bairro ou selecione o endereço completo.');
     }
 
     const lugar = await obterDetalhesLugar(avaliados[0].item.place_id);
@@ -1109,11 +1131,11 @@ async function localizarEstabelecimentoDestino(endereco) {
         item.types.includes('administrative_area_level_1') && item.short_name === 'MG'
     );
     if (!cidade || normalizarEnderecoParaBusca(cidade.long_name) !== 'juiz de fora' || !estadoCorreto) {
-        throw new Error('O estabelecimento localizado não está confirmado em Juiz de Fora-MG. Confira a unidade e tente novamente.');
+        throw new Error('O local encontrado não está confirmado em Juiz de Fora-MG. Confira a unidade e tente novamente.');
     }
     const enderecoConfirmado = lugar.formatted_address || avaliados[0].item.formatted_address || endereco;
     const linkMapa = 'https://www.google.com/maps/search/?api=1&query=' +
-        encodeURIComponent(enderecoConfirmado) + '&query_place_id=' + encodeURIComponent(lugar.place_id);
+        encodeURIComponent(lugar.name || enderecoConfirmado) + '&query_place_id=' + encodeURIComponent(lugar.place_id);
     return {
         endereco: enderecoConfirmado,
         rota: lugar.geometry.location,
@@ -1162,11 +1184,11 @@ async function geocodificarEndereco(endereco, identificacao) {
     }
 
     if (resposta.status !== 'OK' || !resposta.resultados.length) {
-        if (identificacao === 'destinatário') {
-            const estabelecimento = await localizarEstabelecimentoDestino(enderecoOriginal);
-            if (estabelecimento) return estabelecimento;
-        }
-        throw new Error('Não conseguimos localizar esse endereço em Juiz de Fora. Confira se o nome do local, a unidade e o bairro estão corretos e tente novamente.');
+        // Se o Geocoder não reconheceu rua, número ou referência, tenta Places
+        // para origem e destino. Não limita a busca a apenas um dos campos.
+        const estabelecimento = await localizarEstabelecimentoDestino(enderecoOriginal);
+        if (estabelecimento) return estabelecimento;
+        throw new Error('Não conseguimos localizar esse endereço ou estabelecimento em Juiz de Fora. Confira o nome do local, o bairro ou o número e tente novamente.');
     }
 
     const resultado = identificacao === 'destinatário'
@@ -1175,10 +1197,10 @@ async function geocodificarEndereco(endereco, identificacao) {
 
     // Se o Geocoder encontrou um resultado, mas ele é um estabelecimento sem rua,
     // tenta confirmar o local pelo Places antes de rejeitar o destino.
-    if (identificacao === 'destinatário' && (!resultado || resultado.partial_match)) {
+    if (!resultado || resultado.partial_match) {
         const estabelecimento = await localizarEstabelecimentoDestino(enderecoOriginal);
         if (estabelecimento) return estabelecimento;
-        throw new Error('O Google Maps encontrou uma referência, mas não conseguiu confirmar a unidade com segurança. Informe também o bairro ou o endereço completo.');
+        throw new Error('O Google Maps encontrou uma referência parcial, mas não confirmou o local. Confira o bairro, número ou unidade e tente novamente.');
     }
     if (!resultado) {
         throw new Error('Não encontramos uma correspondência segura para esse endereço em Juiz de Fora-MG. Confira o endereço e tente novamente.');
