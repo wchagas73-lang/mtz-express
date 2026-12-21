@@ -1056,7 +1056,7 @@ async function localizarEstabelecimentoDestino(endereco) {
     // Só seleciona automaticamente quando há uma correspondência claramente identificável.
     const candidatas = exatas.length ? exatas : candidatasJF;
     if (candidatas.length !== 1) {
-        throw new Error('O Google Maps encontrou mais de uma referência possível para este endereço. Confira se o nome do local ou estabelecimento foi digitado corretamente e informe também o bairro e, se possível, o endereço completo para identificar a unidade certa.');
+        throw new Error('Mais de uma referência encontrada. Confira o nome do local e informe o bairro.');
     }
 
     const lugar = await obterDetalhesLugar(candidatas[0].place_id);
