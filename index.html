@@ -686,7 +686,7 @@ document.addEventListener('input', (evento) => {
     const campo = evento.target;
     ajustarAlturaEndereco(campo);
     if (campo && ['contatoLoja', 'contatoDest'].includes(campo.id)) {
-        const apenasNumeros = campo.value.replace(/\\D/g, '');
+        const apenasNumeros = campo.value.replace(/\D/g, '');
         if (campo.value !== apenasNumeros) campo.value = apenasNumeros;
     }
     if (campo && ['nomeLoja', 'contatoLoja', 'endLoja', 'nomeDest', 'contatoDest', 'endDest', 'refDest', 'valorCaixinha'].includes(campo.id)) {
@@ -1088,7 +1088,7 @@ async function geocodificarEndereco(endereco, identificacao) {
     const enderecoOriginal = limparParaMapa(endereco);
     const numeroInformado = numeroDoEndereco(enderecoOriginal);
     const cidadeUF = ', Juiz de Fora - MG, Brasil';
-    const semNumero = enderecoOriginal.replace(/(?:,|\\s)\\s*\\d+[A-Za-z]?(?:\\/[\\w-]+)?(?=\\s*(?:,|$|\\s))/g, ' ').replace(/\\s+/g, ' ').trim();
+    const semNumero = enderecoOriginal.replace(/(?:,|\s)\s*\d+[A-Za-z]?(?:\/[\w-]+)?(?=\s*(?:,|$|\s))/g, ' ').replace(/\s+/g, ' ').trim();
     const consultas = [
         enderecoOriginal + cidadeUF,
         normalizarEnderecoParaBusca(enderecoOriginal) + cidadeUF
@@ -1215,7 +1215,7 @@ function validarFormularioPedido() {
     const telefoneDestino = document.getElementById('contatoDest');
     // Telefones aceitam qualquer quantidade de dígitos. Não exigir DDD ou tamanho fixo.
     [telefoneOrigem, telefoneDestino].forEach(campo => {
-        campo.value = campo.value.replace(/\\D/g, '');
+        campo.value = campo.value.replace(/\D/g, '');
         campo.removeAttribute('aria-invalid');
     });
 
