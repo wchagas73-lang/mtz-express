@@ -132,6 +132,8 @@
         @keyframes aparecer {from{opacity:0; transform: translateY(15px);} to{opacity:1; transform: translateY(0);}}
         
         .bloco-entrega {background: rgba(59,130,246,0.06); border: 2px solid var(--azul); border-radius: 20px; padding: 22px; margin: 25px 0; position: relative;}
+        #confirmacaoEnderecoDestino .opcao-radio {font-size:16px; font-weight:900; padding:13px 14px; border:2px solid rgba(255,255,255,.25);}
+        #confirmacaoEnderecoDestino .opcao-radio input {width:auto;}
         .resumo {background: linear-gradient(90deg, rgba(255,215,0,0.15), rgba(0,200,150,0.05)); border: 2px solid var(--dourado); border-radius: 22px; padding: 26px; margin: 25px 0; line-height: 2;}
         .resumo-completo {background: rgba(59,130,246,0.08); border: 2px solid var(--azul); border-radius: 16px; padding: 18px; margin: 12px 0; font-size: 14px; line-height: 1.8; white-space: pre-wrap;}
         .mensagem-parceria {background: rgba(255,215,0,0.12); border: 2px solid var(--dourado); border-radius: 18px; padding: 20px; margin: 20px 0; text-align: center; font-weight: 700; font-size: 17px; color: #FFF8C1;}
@@ -266,7 +268,18 @@
                         <button type="button" class="btn-microfone" aria-pressed="false" aria-label="Iniciar ditado por voz do endereço de destino" title="Falar endereço. Toque novamente para encerrar." onclick="iniciarDitadoEndereco('endDest', this)"><i class="fa-solid fa-microphone"></i></button>
                     </div>
                     <p class="aviso-voz" id="statusVozEndDest" aria-live="polite"></p>
-                    <p class="aviso-auto">✅ Google Maps valida automaticamente. Você também pode digitar normalmente.</p>
+                    <p class="aviso-auto">O Google Maps precisa localizar o destino. Se não encontrar uma correspondência segura, o cálculo será bloqueado e será exibido um aviso para corrigir o endereço.</p>
+
+                    <div id="confirmacaoEnderecoDestino" class="bloco-entrega" style="margin:18px 0 8px; border:3px solid #F59E0B; background:rgba(245,158,11,.12);">
+                        <h3 style="text-align:center; color:#FCD34D; font-size:22px; line-height:1.35;">ATENÇÃO: CONFIRME O ENDEREÇO</h3>
+                        <p style="text-align:center; font-size:20px; font-weight:900; margin:12px 0;">O ENDEREÇO DO DESTINATÁRIO ESTÁ CORRETO?</p>
+                        <p style="text-align:center; font-size:14px; line-height:1.5;">Confira o endereço preenchido. A confirmação é obrigatória antes de calcular e gerar o pedido.</p>
+                        <div class="opcoes-linha" style="justify-content:center; gap:18px;">
+                            <label class="opcao-radio" id="confirmacaoDestinoSim"><input type="radio" name="confirmacaoEnderecoDestino" value="sim"> SIM, ESTÁ CORRETO</label>
+                            <label class="opcao-radio" id="confirmacaoDestinoNao"><input type="radio" name="confirmacaoEnderecoDestino" value="nao"> NÃO, CORRIGIR</label>
+                        </div>
+                        <p id="avisoConfirmacaoDestino" role="alert" style="display:none; color:#FCA5A5; text-align:center; font-weight:800; margin-top:8px;"></p>
+                    </div>
 
                     <label>Ponto de Referência / Observação <span class="opcional">(Opcional)</span></label>
                     <div class="campo-com-microfone">
@@ -676,10 +689,31 @@ document.addEventListener('input', (evento) => {
         if (campo.value !== apenasNumeros) campo.value = apenasNumeros;
     }
     if (campo && ['nomeLoja', 'contatoLoja', 'endLoja', 'nomeDest', 'contatoDest', 'endDest', 'refDest', 'valorCaixinha'].includes(campo.id)) {
+        if (campo.id === 'endDest') {
+            document.querySelectorAll('input[name="confirmacaoEnderecoDestino"]').forEach(r => r.checked = false);
+            document.getElementById('confirmacaoDestinoSim').classList.remove('selecionado-sim');
+            document.getElementById('confirmacaoDestinoNao').classList.remove('selecionado-nao');
+            document.getElementById('avisoConfirmacaoDestino').style.display = 'none';
+        }
         invalidarCalculoPedido();
     }
 });
 document.addEventListener('change', (evento) => {
+    if (evento.target.matches('input[name="confirmacaoEnderecoDestino"]')) {
+        const sim = evento.target.value === 'sim';
+        document.getElementById('confirmacaoDestinoSim').classList.toggle('selecionado-sim', sim);
+        document.getElementById('confirmacaoDestinoNao').classList.toggle('selecionado-nao', !sim);
+        const aviso = document.getElementById('avisoConfirmacaoDestino');
+        if (sim) {
+            aviso.style.display = 'none';
+        } else {
+            aviso.textContent = 'Corrija o endereço do destinatário e confirme novamente antes de calcular.';
+            aviso.style.display = 'block';
+            document.getElementById('endDest').scrollIntoView({behavior:'smooth',block:'center'});
+            document.getElementById('endDest').focus({preventScroll:true});
+        }
+        invalidarCalculoPedido();
+    }
     if (evento.target.matches('input[name="retorno"], input[name="caixinhaNatal"], input[name="quemPaga"]')) {
         invalidarCalculoPedido();
         agendarCalculoAutomatico();
@@ -1015,20 +1049,8 @@ async function geocodificarEndereco(endereco, identificacao) {
         }
     }
 
-    // Places faz uma segunda busca tolerante a erros de digitação, abreviações
-    // e pequenas diferenças na grafia quando o Geocoder não encontra o endereço.
-    let sugestaoPlaces = false;
-    if (resposta.status !== 'OK' || !resposta.resultados.length) {
-        const sugestoes = await obterSugestoesEndereco(semNumero || enderecoOriginal);
-        const candidatasJF = sugestoes.filter(p =>
-            normalizarEnderecoParaBusca(p.description).includes('juiz de fora')
-        );
-        if (candidatasJF.length) {
-            const melhor = candidatasJF[0];
-            resposta = await consultarGeocoderComRetry(geocoder, {placeId: melhor.place_id});
-            sugestaoPlaces = true;
-        }
-    }
+    // Não selecionar automaticamente a primeira sugestão do Places: isso pode apontar para outra unidade ou rua.
+    // Sem correspondência direta e verificável, a busca falha e o cálculo é bloqueado.
 
     if (resposta.status !== 'OK' || !resposta.resultados.length) {
         throw new Error('Não conseguimos localizar esse endereço em Juiz de Fora. Confira se o nome da rua e o bairro estão corretos e tente novamente. Pequenas diferenças de escrita são aceitas.');
@@ -1037,7 +1059,10 @@ async function geocodificarEndereco(endereco, identificacao) {
     const resultado = resposta.resultados.find(item =>
         item.types.includes('street_address') || item.types.includes('premise') ||
         item.types.includes('subpremise')
-    ) || resposta.resultados.find(item => item.types.includes('route')) || resposta.resultados[0];
+    );
+    if (!resultado || resultado.partial_match) {
+        throw new Error('O Google Maps não encontrou uma correspondência exata e segura para esse destino. Nenhum valor foi calculado. Confira o nome ou informe o endereço completo, ou entre em contato com a MTZ Express.');
+    }
 
     const componentes = resultado.address_components || [];
     const ruaComponente = componentes.find(item => item.types.includes('route'));
@@ -1056,18 +1081,18 @@ async function geocodificarEndereco(endereco, identificacao) {
 
     const temNumeroConfirmado = componentes.some(item => item.types.includes('street_number'));
     const numeroNaoConfirmado = Boolean(numeroInformado && !temNumeroConfirmado);
-    const enderecoParaRota = numeroNaoConfirmado || buscaSemNumero
-        ? enderecoOriginal + cidadeUF
-        : resultado.formatted_address;
-
-    // Não pedir confirmação quando a busca encontrou uma correspondência válida
-    // dentro de Juiz de Fora. Preservar o número digitado se o mapa não o confirmou.
+    if (numeroNaoConfirmado) {
+        throw new Error('O Google Maps não confirmou o número informado no destino. Nenhum valor foi calculado. Confira o número ou entre em contato com a MTZ Express.');
+    }
+    if (buscaSemNumero && numeroInformado) {
+        throw new Error('O Google Maps não confirmou o número informado no destino. Nenhum valor foi calculado.');
+    }
     return {
-        endereco: enderecoParaRota,
+        endereco: resultado.formatted_address,
         rua: ruaComponente.long_name,
-        parcial: Boolean(resultado.partial_match),
-        numeroConfirmado: !numeroNaoConfirmado,
-        correspondenciaAproximada: Boolean(resultado.partial_match || sugestaoPlaces)
+        parcial: false,
+        numeroConfirmado: !numeroInformado || temNumeroConfirmado,
+        correspondenciaAproximada: false
     };
 }
 
@@ -1141,6 +1166,16 @@ function validarFormularioPedido() {
 async function calcular(automatico = false) {
     if (!verificarNavegadorApp()) return false;
     if (calculoAutomaticoEmAndamento) return false;
+    const confirmacaoDestino = document.querySelector('input[name="confirmacaoEnderecoDestino"]:checked');
+    if (!confirmacaoDestino || confirmacaoDestino.value !== 'sim') {
+        const aviso = document.getElementById('avisoConfirmacaoDestino');
+        aviso.textContent = confirmacaoDestino && confirmacaoDestino.value === 'nao'
+            ? 'Você marcou NÃO. Corrija o endereço e confirme SIM antes de calcular.'
+            : 'Confirme obrigatoriamente se o endereço do destinatário está correto. Sem essa confirmação, o cálculo e o pedido ficam bloqueados.';
+        aviso.style.display = 'block';
+        document.getElementById('confirmacaoEnderecoDestino').scrollIntoView({behavior:'smooth',block:'center'});
+        return false;
+    }
     if (!validarFormularioPedido() || !validarCaixinha()) return false;
     if (!googleCarregado || !servicoDistancia) {
         // Aguarda o serviço de rotas em segundo plano, sem exibir mensagem de carregamento.
@@ -1276,6 +1311,12 @@ async function calcular(automatico = false) {
 function gerarPedido() {
     if (pedidoEmProcessamento) return;
     if (!verificarNavegadorApp()) return;
+    const confirmacaoDestino = document.querySelector('input[name="confirmacaoEnderecoDestino"]:checked');
+    if (!confirmacaoDestino || confirmacaoDestino.value !== 'sim') {
+        alert('Confirme SIM no campo “O endereço do destinatário está correto?” antes de gerar o pedido. Sem confirmação, o pedido não será gerado.');
+        document.getElementById('confirmacaoEnderecoDestino').scrollIntoView({behavior:'smooth',block:'center'});
+        return;
+    }
     if (!validarFormularioPedido() || !validarCaixinha()) return;
     if (!dadosPedidoAtual) {
         alert("⚠️ Toque em CALCULAR VALOR TOTAL e aguarde o resumo aparecer.");
@@ -1353,6 +1394,10 @@ function gerarPedido() {
         ['nomeDest', 'contatoDest', 'endDest', 'refDest'].forEach(id => {
             document.getElementById(id).value = '';
         });
+        document.querySelectorAll('input[name="confirmacaoEnderecoDestino"]').forEach(r => r.checked = false);
+        document.getElementById('confirmacaoDestinoSim').classList.remove('selecionado-sim');
+        document.getElementById('confirmacaoDestinoNao').classList.remove('selecionado-nao');
+        document.getElementById('avisoConfirmacaoDestino').style.display = 'none';
         ['nomeDestVoz', 'contatoDestVoz', 'statusVozEndDest', 'refDestVoz'].forEach(id => {
             const status = document.getElementById(id);
             if (status) status.textContent = '';
@@ -1419,6 +1464,10 @@ function refazerPedido() {
     document.getElementById('contatoDest').value = '';
     document.getElementById('endDest').value = '';
     document.getElementById('refDest').value = '';
+    document.querySelectorAll('input[name="confirmacaoEnderecoDestino"]').forEach(r => r.checked = false);
+    document.getElementById('confirmacaoDestinoSim').classList.remove('selecionado-sim');
+    document.getElementById('confirmacaoDestinoNao').classList.remove('selecionado-nao');
+    document.getElementById('avisoConfirmacaoDestino').style.display = 'none';
     
     document.querySelectorAll('input[name="retorno"]')[1].checked = false;
     document.querySelectorAll('input[name="retorno"]')[0].checked = true;
