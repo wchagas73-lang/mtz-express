@@ -812,8 +812,8 @@ function montarPedidoCompleto(pedido) {
     const pagamentoDetalhes = pedido.quemPaga === 'lojista'
         ? '🏪 PAGAMENTO PELA ORIGEM: pagar no ato da coleta.'
         : '👤 PAGAMENTO PELO DESTINO VIA PIX: enviar o comprovante pelo WhatsApp do entregador: (32) 9 9995-3215.';
-    const linkOrigem = linkGoogleMaps(pedido.endLoja);
-    const linkDestino = linkGoogleMaps(pedido.endDest);
+    const linkOrigem = pedido.linkMapaOrigem || linkGoogleMaps(pedido.endLoja);
+    const linkDestino = pedido.linkMapaDestino || linkGoogleMaps(pedido.endDest);
     const kmReal = pedido.kmReal ? pedido.kmReal.toFixed(1).replace('.', ',') : '--';
     const kmArred = pedido.kmArredondado || '--';
     const valorBase = pedido.valorBase ? pedido.valorBase.toFixed(2).replace('.', ',') : '--';
@@ -1041,25 +1041,65 @@ async function obterDetalhesLugar(placeId) {
     });
 }
 
-async function localizarEstabelecimentoDestino(endereco) {
-    const sugestoes = await obterSugestoesEndereco(endereco);
-    const candidatasJF = sugestoes.filter(p =>
-        normalizarEnderecoParaBusca(p.description).includes('juiz de fora')
-    );
-    if (!candidatasJF.length) return null;
+function pareceNomeEstabelecimento(endereco) {
+    const texto = normalizarEnderecoParaBusca(endereco);
+    const temVia = /\b(rua|r\.?|avenida|av\.?|travessa|alameda|rodovia|estrada|praca|largo|logradouro)\b/.test(texto);
+    const temNumero = /\b\d+[a-z]?(?:\/\w+)?\b/.test(texto);
+    return !temVia && !temNumero;
+}
 
-    const termo = normalizarEnderecoParaBusca(endereco);
-    const exatas = candidatasJF.filter(p =>
-        normalizarEnderecoParaBusca(p.structured_formatting?.main_text || p.description).includes(termo) ||
-        termo.includes(normalizarEnderecoParaBusca(p.structured_formatting?.main_text || p.description))
-    );
-    // Só seleciona automaticamente quando há uma correspondência claramente identificável.
-    const candidatas = exatas.length ? exatas : candidatasJF;
-    if (candidatas.length !== 1) {
+function pontuarNomeEstabelecimento(consulta, nomeLugar) {
+    const principal = normalizarEnderecoParaBusca(String(consulta || '').split(/,|\b dentro d[oa]s? \b|\b no \b|\b na \b/i)[0]);
+    const nome = normalizarEnderecoParaBusca(nomeLugar);
+    const termos = principal.split(/\s+/).filter(t => t.length > 1 && !['de','da','do','das','dos','e'].includes(t));
+    const termosNome = nome.split(/\s+/).filter(t => t.length > 1);
+    if (!termos.length || !termosNome.length) return 0;
+    let encontrados = 0;
+    for (const termo of termos) {
+        const corresponde = termosNome.some(item => {
+            const limite = termo.length >= 8 ? 2 : (termo.length >= 5 ? 1 : 0);
+            return distanciaEdicaoTexto(termo, item) <= limite;
+        });
+        if (corresponde) encontrados++;
+    }
+    return encontrados / termos.length;
+}
+
+async function localizarEstabelecimentoDestino(endereco) {
+    const centroJF = new google.maps.LatLng(-21.7624, -43.3434);
+    const service = new google.maps.places.PlacesService(document.createElement('div'));
+    const [resultadosTexto, sugestoes] = await Promise.all([
+        new Promise(resolve => service.textSearch({
+            query: endereco + ', Juiz de Fora, MG, Brasil',
+            location: centroJF,
+            radius: 30000
+        }, (results, status) => resolve(status === google.maps.places.PlacesServiceStatus.OK ? (results || []) : []))),
+        obterSugestoesEndereco(endereco)
+    ]);
+
+    const candidatos = new Map();
+    resultadosTexto.forEach(item => { if (item.place_id) candidatos.set(item.place_id, item); });
+    sugestoes.forEach(item => {
+        if (item.place_id && !candidatos.has(item.place_id)) {
+            candidatos.set(item.place_id, {
+                place_id: item.place_id,
+                name: item.structured_formatting?.main_text || item.description,
+                formatted_address: item.description
+            });
+        }
+    });
+
+    const avaliados = [...candidatos.values()]
+        .map(item => ({item, score: pontuarNomeEstabelecimento(endereco, item.name || item.formatted_address || '')}))
+        .filter(item => item.score >= 0.66)
+        .sort((a, b) => b.score - a.score);
+
+    if (!avaliados.length) return null;
+    if (avaliados.length > 1 && avaliados[0].score - avaliados[1].score < 0.20) {
         throw new Error('Mais de uma referência encontrada. Confira o nome do local e informe o bairro.');
     }
 
-    const lugar = await obterDetalhesLugar(candidatas[0].place_id);
+    const lugar = await obterDetalhesLugar(avaliados[0].item.place_id);
     if (!lugar || !lugar.geometry || !lugar.geometry.location) return null;
     const componentes = lugar.address_components || [];
     const cidade = componentes.find(item =>
@@ -1071,12 +1111,15 @@ async function localizarEstabelecimentoDestino(endereco) {
     if (!cidade || normalizarEnderecoParaBusca(cidade.long_name) !== 'juiz de fora' || !estadoCorreto) {
         throw new Error('O estabelecimento localizado não está confirmado em Juiz de Fora-MG. Confira a unidade e tente novamente.');
     }
+    const enderecoConfirmado = lugar.formatted_address || avaliados[0].item.formatted_address || endereco;
+    const linkMapa = 'https://www.google.com/maps/search/?api=1&query=' +
+        encodeURIComponent(enderecoConfirmado) + '&query_place_id=' + encodeURIComponent(lugar.place_id);
     return {
-        endereco: lugar.formatted_address || candidatas[0].description,
-        // O serviço Distance Matrix do Maps JavaScript recebe a coordenada do local.
-        // Usar LatLng evita tratar "place_id:..." como texto de endereço.
+        endereco: enderecoConfirmado,
         rota: lugar.geometry.location,
-        rua: lugar.name || lugar.formatted_address || endereco,
+        rua: lugar.name || enderecoConfirmado,
+        linkMapa,
+        placeId: lugar.place_id,
         parcial: false,
         numeroConfirmado: true,
         correspondenciaAproximada: false
@@ -1087,6 +1130,11 @@ async function geocodificarEndereco(endereco, identificacao) {
     const geocoder = new google.maps.Geocoder();
     const enderecoOriginal = limparParaMapa(endereco);
     const numeroInformado = numeroDoEndereco(enderecoOriginal);
+    if (pareceNomeEstabelecimento(enderecoOriginal)) {
+        const estabelecimento = await localizarEstabelecimentoDestino(enderecoOriginal);
+        if (estabelecimento) return estabelecimento;
+        throw new Error('Não encontramos o estabelecimento pelo nome. Informe também o bairro ou o endereço completo. Não usamos o CEP do bairro como substituto.');
+    }
     const cidadeUF = ', Juiz de Fora - MG, Brasil';
     const semNumero = enderecoOriginal.replace(/(?:,|\s)\s*\d+[A-Za-z]?(?:\/[\w-]+)?(?=\s*(?:,|$|\s))/g, ' ').replace(/\s+/g, ' ').trim();
     const consultas = [
@@ -1161,8 +1209,12 @@ async function geocodificarEndereco(endereco, identificacao) {
         : (numeroNaoConfirmado || buscaSemNumero ? enderecoOriginal + cidadeUF : resultado.formatted_address);
     return {
         endereco: enderecoParaRota,
-        rota: enderecoParaRota,
+        rota: resultado.geometry?.location || enderecoParaRota,
         rua: ruaComponente ? ruaComponente.long_name : (resultado.name || enderecoParaRota),
+        linkMapa: resultado.place_id
+            ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(resultado.formatted_address || enderecoParaRota) + '&query_place_id=' + encodeURIComponent(resultado.place_id)
+            : linkGoogleMaps(enderecoParaRota),
+        placeId: resultado.place_id,
         parcial: Boolean(resultado.partial_match),
         numeroConfirmado: !numeroInformado || temNumeroConfirmado,
         correspondenciaAproximada: Boolean(resultado.partial_match)
@@ -1326,7 +1378,7 @@ async function calcular(automatico = false) {
         const destinoCompleto = destinoValidado.endereco;
 
         const resposta = await servicoDistancia.getDistanceMatrix({
-            origins: [origemCompleta],
+            origins: [origemValidada.rota || origemCompleta],
             destinations: [destinoValidado.rota || destinoCompleto],
             travelMode: google.maps.TravelMode.DRIVING,
             unitSystem: google.maps.UnitSystem.METRIC,
@@ -1354,9 +1406,11 @@ async function calcular(automatico = false) {
                 nomeLoja: document.getElementById('nomeLoja').value.trim(),
                 contatoLoja: document.getElementById('contatoLoja').value.trim(),
                 endLoja: origemCompleta,
+                linkMapaOrigem: origemValidada.linkMapa,
                 nomeDest: document.getElementById('nomeDest').value.trim(),
                 contatoDest: document.getElementById('contatoDest').value.trim(),
                 endDest: destinoCompleto,
+                linkMapaDestino: destinoValidado.linkMapa,
                 refDest: document.getElementById('refDest').value.trim(),
                 retorno,
                 caixinhaNatal: caixinhaEscolha,
