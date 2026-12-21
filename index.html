@@ -1056,7 +1056,7 @@ async function localizarEstabelecimentoDestino(endereco) {
     // Só seleciona automaticamente quando há uma correspondência claramente identificável.
     const candidatas = exatas.length ? exatas : candidatasJF;
     if (candidatas.length !== 1) {
-        throw new Error('Encontramos mais de um estabelecimento possível em Juiz de Fora. Informe também o bairro ou o endereço para identificar a unidade correta.');
+        throw new Error('O Google Maps encontrou mais de uma referência possível para este endereço. Confira se o nome do local ou estabelecimento foi digitado corretamente e informe também o bairro e, se possível, o endereço completo para identificar a unidade certa.');
     }
 
     const lugar = await obterDetalhesLugar(candidatas[0].place_id);
@@ -1300,10 +1300,24 @@ async function calcular(automatico = false) {
     document.getElementById('caixaCopia').classList.add('escondido');
     
     try {
-        const [origemValidada, destinoValidado] = await Promise.all([
+        const validacoesEndereco = await Promise.allSettled([
             geocodificarEndereco(endLoja, 'origem'),
             geocodificarEndereco(endDest, 'destinatário')
         ]);
+        if (validacoesEndereco[0].status === 'rejected') {
+            const detalhe = validacoesEndereco[0].reason && validacoesEndereco[0].reason.message
+                ? validacoesEndereco[0].reason.message
+                : 'Confira o nome do local, o bairro e o endereço informado.';
+            throw new Error('ENDEREÇO DA ORIGEM: ' + detalhe + ' Verifique os dados da origem antes de calcular.');
+        }
+        if (validacoesEndereco[1].status === 'rejected') {
+            const detalhe = validacoesEndereco[1].reason && validacoesEndereco[1].reason.message
+                ? validacoesEndereco[1].reason.message
+                : 'Confira o nome do local, o bairro e o endereço informado.';
+            throw new Error('ENDEREÇO DO DESTINATÁRIO: ' + detalhe + ' Verifique os dados do destinatário antes de calcular.');
+        }
+        const origemValidada = validacoesEndereco[0].value;
+        const destinoValidado = validacoesEndereco[1].value;
         document.getElementById('endLoja').value = origemValidada.endereco;
         document.getElementById('endDest').value = destinoValidado.endereco;
         ajustarAlturaEndereco(document.getElementById('endLoja'));
