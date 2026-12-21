@@ -516,6 +516,7 @@ let pedidoEmProcessamento = false;
 let temporizadorCalculoAutomatico = null;
 let calculoAutomaticoEmAndamento = false;
 let calculoManualAguardandoGoogle = false;
+let temporizadorAguardandoGoogle = null;
 let versaoCalculoPedido = 0;
 let reconhecimentoEnderecoAtivo = null;
 let botaoDitadoAtivo = null;
@@ -960,6 +961,10 @@ function falhaCarregamentoGoogle() {
 function iniciarGoogle() {
     googleCarregado = true;
     servicoDistancia = new google.maps.DistanceMatrixService();
+    if (temporizadorAguardandoGoogle) {
+        clearTimeout(temporizadorAguardandoGoogle);
+        temporizadorAguardandoGoogle = null;
+    }
     agendarCalculoAutomatico();
     if (calculoManualAguardandoGoogle) {
         calculoManualAguardandoGoogle = false;
@@ -1186,8 +1191,25 @@ async function calcular(automatico = false) {
     }
     if (!validarFormularioPedido() || !validarCaixinha()) return false;
     if (!googleCarregado || !servicoDistancia) {
-        // Aguarda o serviço de rotas em segundo plano, sem exibir mensagem de carregamento.
+        // Mantém o clique do cliente pendente até o serviço de rotas ficar pronto.
+        // Se o Google Maps não responder, informa o problema em vez de deixar o botão sem reação.
+        if (window.google && window.google.maps && window.google.maps.DistanceMatrixService) {
+            iniciarGoogle();
+            return false;
+        }
         calculoManualAguardandoGoogle = true;
+        const areaEspera = document.getElementById('areaCalculando');
+        areaEspera.textContent = 'Conectando ao serviço de rotas para calcular o valor...';
+        areaEspera.classList.remove('escondido');
+        if (temporizadorAguardandoGoogle) clearTimeout(temporizadorAguardandoGoogle);
+        temporizadorAguardandoGoogle = setTimeout(() => {
+            if (calculoManualAguardandoGoogle && (!googleCarregado || !servicoDistancia)) {
+                calculoManualAguardandoGoogle = false;
+                areaEspera.classList.add('escondido');
+                alert('Não foi possível iniciar o cálculo porque o serviço de rotas não respondeu. Verifique a conexão e tente novamente.');
+            }
+            temporizadorAguardandoGoogle = null;
+        }, 12000);
         return false;
     }
     
