@@ -1049,18 +1049,26 @@ async function geocodificarEndereco(endereco, identificacao) {
         }
     }
 
-    // Não selecionar automaticamente a primeira sugestão do Places: isso pode apontar para outra unidade ou rua.
-    // Sem correspondência direta e verificável, a busca falha e o cálculo é bloqueado.
+    // Para o destino, nunca selecionar automaticamente a primeira sugestão do Places:
+    // isso pode apontar para outra unidade ou rua. A origem mantém o comportamento anterior.
+    let sugestaoPlaces = false;
+    if (identificacao !== 'destinatário' && (resposta.status !== 'OK' || !resposta.resultados.length)) {
+        const sugestoes = await obterSugestoesEndereco(semNumero || enderecoOriginal);
+        const candidatasJF = sugestoes.filter(p => normalizarEnderecoParaBusca(p.description).includes('juiz de fora'));
+        if (candidatasJF.length) {
+            resposta = await consultarGeocoderComRetry(geocoder, {placeId: candidatasJF[0].place_id});
+            sugestaoPlaces = true;
+        }
+    }
 
     if (resposta.status !== 'OK' || !resposta.resultados.length) {
         throw new Error('Não conseguimos localizar esse endereço em Juiz de Fora. Confira se o nome da rua e o bairro estão corretos e tente novamente. Pequenas diferenças de escrita são aceitas.');
     }
 
-    const resultado = resposta.resultados.find(item =>
-        item.types.includes('street_address') || item.types.includes('premise') ||
-        item.types.includes('subpremise')
-    );
-    if (!resultado || resultado.partial_match) {
+    const resultado = identificacao === 'destinatário'
+        ? resposta.resultados.find(item => item.types.includes('street_address') || item.types.includes('premise') || item.types.includes('subpremise'))
+        : (resposta.resultados.find(item => item.types.includes('street_address') || item.types.includes('premise') || item.types.includes('subpremise')) || resposta.resultados.find(item => item.types.includes('route')) || resposta.resultados[0]);
+    if (!resultado || (identificacao === 'destinatário' && resultado.partial_match)) {
         throw new Error('O Google Maps não encontrou uma correspondência exata e segura para esse destino. Nenhum valor foi calculado. Confira o nome ou informe o endereço completo, ou entre em contato com a MTZ Express.');
     }
 
@@ -1081,18 +1089,18 @@ async function geocodificarEndereco(endereco, identificacao) {
 
     const temNumeroConfirmado = componentes.some(item => item.types.includes('street_number'));
     const numeroNaoConfirmado = Boolean(numeroInformado && !temNumeroConfirmado);
-    if (numeroNaoConfirmado) {
+    if (identificacao === 'destinatário' && (numeroNaoConfirmado || (buscaSemNumero && numeroInformado))) {
         throw new Error('O Google Maps não confirmou o número informado no destino. Nenhum valor foi calculado. Confira o número ou entre em contato com a MTZ Express.');
     }
-    if (buscaSemNumero && numeroInformado) {
-        throw new Error('O Google Maps não confirmou o número informado no destino. Nenhum valor foi calculado.');
-    }
+    const enderecoParaRota = identificacao === 'destinatário'
+        ? resultado.formatted_address
+        : (numeroNaoConfirmado || buscaSemNumero ? enderecoOriginal + cidadeUF : resultado.formatted_address);
     return {
-        endereco: resultado.formatted_address,
+        endereco: enderecoParaRota,
         rua: ruaComponente.long_name,
-        parcial: false,
+        parcial: Boolean(resultado.partial_match),
         numeroConfirmado: !numeroInformado || temNumeroConfirmado,
-        correspondenciaAproximada: false
+        correspondenciaAproximada: Boolean(resultado.partial_match || sugestaoPlaces)
     };
 }
 
