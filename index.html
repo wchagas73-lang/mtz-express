@@ -1532,7 +1532,9 @@ function gerarPedido() {
     const pedido = {
         id: idPedido,
         nomeLoja, endLoja, contatoLoja,
+        linkMapaOrigem: dadosPedidoAtual.linkMapaOrigem,
         nomeDest, endDest, contatoDest, refDest,
+        linkMapaDestino: dadosPedidoAtual.linkMapaDestino,
         retorno, quemPaga, caixinhaNatal, valorCaixinha,
         kmReal: dadosPedidoAtual.kmReal,
         kmArredondado: dadosPedidoAtual.kmArredondado,
