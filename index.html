@@ -1073,7 +1073,9 @@ async function localizarEstabelecimentoDestino(endereco) {
     }
     return {
         endereco: lugar.formatted_address || candidatas[0].description,
-        rota: 'place_id:' + lugar.place_id,
+        // O serviço Distance Matrix do Maps JavaScript recebe a coordenada do local.
+        // Usar LatLng evita tratar "place_id:..." como texto de endereço.
+        rota: lugar.geometry.location,
         rua: lugar.name || lugar.formatted_address || endereco,
         parcial: false,
         numeroConfirmado: true,
@@ -1236,7 +1238,12 @@ function validarFormularioPedido() {
 // O toque em CALCULAR inicia a validação e, com os dados corretos, a rota imediatamente.
 async function calcular(automatico = false) {
     if (!verificarNavegadorApp()) return false;
-    if (calculoAutomaticoEmAndamento) return false;
+    if (calculoAutomaticoEmAndamento) {
+        const areaEmAndamento = document.getElementById('areaCalculando');
+        areaEmAndamento.textContent = 'O cálculo já está em andamento. Aguarde a conclusão para tentar novamente.';
+        areaEmAndamento.classList.remove('escondido');
+        return false;
+    }
     const confirmacaoDestino = document.querySelector('input[name="confirmacaoEnderecoDestino"]:checked');
     if (!confirmacaoDestino || confirmacaoDestino.value !== 'sim') {
         const aviso = document.getElementById('avisoConfirmacaoDestino');
