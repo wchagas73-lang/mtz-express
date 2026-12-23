@@ -1399,16 +1399,19 @@ async function calcular(automatico = false) {
         const origemCompleta = origemValidada.endereco;
         const destinoCompleto = destinoValidado.endereco;
 
+        // Usa os identificadores oficiais do Google Maps quando disponíveis.
+        // Isso fixa os pontos de origem e destino, evitando que o mesmo texto
+        // seja interpretado como coordenadas diferentes entre simulações.
+        // Sem drivingOptions: o cálculo do preço não depende do horário/trânsito.
         const resposta = await servicoDistancia.getDistanceMatrix({
-            origins: [origemValidada.rota || origemCompleta],
-            destinations: [destinoValidado.rota || destinoCompleto],
+            origins: [origemValidada.placeId
+                ? { placeId: origemValidada.placeId }
+                : (origemValidada.rota || origemCompleta)],
+            destinations: [destinoValidado.placeId
+                ? { placeId: destinoValidado.placeId }
+                : (destinoValidado.rota || destinoCompleto)],
             travelMode: google.maps.TravelMode.DRIVING,
             unitSystem: google.maps.UnitSystem.METRIC,
-            // Mantém o cálculo por vias de carro com estimativa de trânsito atual.
-            drivingOptions: {
-                departureTime: new Date(),
-                trafficModel: google.maps.TrafficModel.BEST_GUESS
-            },
             avoidHighways: false
         });
         
